@@ -1,12 +1,26 @@
-from django.urls import path,include
+from django.urls import path, include
 from django.contrib import admin
 from rest_framework_simplejwt.views import TokenRefreshView
 from users.token_serializers import CustomTokenObtainPairView
+from django.http import FileResponse, Http404
+from django.conf import settings
+from django.views.generic import TemplateView
+
+def frontend(request):
+    index_file = settings.BASE_DIR / "frontend" / "dist" / "index.html"
+
+    if not index_file.exists():
+        raise Http404("Frontend build not found")
+
+    return FileResponse(open(index_file, "rb"), content_type="text/html")
+
 
 urlpatterns = [
+    path('', frontend),
     path('api/', include('tickets.urls')),
     path('api/', include('users.urls')),
     path('admin/', admin.site.urls),
     path('api/token/', CustomTokenObtainPairView.as_view(), name='token_obtain_pair'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('', TemplateView.as_view(template_name='index.html'), name='home'),
 ]
