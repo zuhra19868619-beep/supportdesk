@@ -7,7 +7,7 @@ from django.http import FileResponse, Http404
 from django.urls import path, include
 
 from rest_framework_simplejwt.views import TokenRefreshView
-from users.views import CustomTokenObtainPairView
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 
 def frontend(request):
@@ -28,7 +28,7 @@ urlpatterns = [
     path("api/", include("tickets.urls")),
     path("api/", include("users.urls")),
 
-    path("api/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),
+    path("api/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
 
     path("admin/", admin.site.urls),
