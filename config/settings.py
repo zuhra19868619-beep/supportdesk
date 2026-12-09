@@ -14,9 +14,8 @@ if not SECRET_KEY:
 
 
 
-DEBUG = True
-
-ALLOWED_HOSTS = []
+DEBUG = False
+ALLOWED_HOSTS = ["supportdesk-9ndm.onrender.com"]
 
 
 INSTALLED_APPS = [
