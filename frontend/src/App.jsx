@@ -131,19 +131,24 @@ useEffect(() => {
 }, [])
 
   async function loadCategories() {
-    try {
-      const data = await request('/categories/')
-      const list = data.results || data
+  try {
+    const data = await request('/categories/')
+    const list = data.results || data
 
-      setCategories(list)
+    console.log('Загруженные категории:', list)
 
-      if (list.length) {
-        setCategory(String(list[0].id))
-      }
-    } catch {
-      // Категории можно загрузить позже
+    setCategories(list)
+
+    if (list.length) {
+      setCategory(String(list[0].id))
+    } else {
+      setError('В базе данных пока нет категорий обращений.')
     }
+  } catch (err) {
+    console.error('Ошибка загрузки категорий:', err)
+    setError(`Не удалось загрузить категории: ${err.message}`)
   }
+}
 
   useEffect(() => {
     if (access) {
@@ -741,6 +746,8 @@ async function closeTicket() {
                 onChange={e => setCategory(e.target.value)}
                 required
               >
+                <option value="">Выберите тему обращения</option>
+
                 {categories.map(item => (
                   <option key={item.id} value={item.id}>
                     {item.name}
