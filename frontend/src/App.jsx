@@ -38,6 +38,41 @@ function App() {
 
   const isManager = mode === 'manager'
 
+  // ВОССТАНОВЛЕНИЕ ПРОФИЛЯ ПО JWT
+useEffect(() => {
+  if (!access) {
+    setUsername('')
+    setMode('user')
+    return
+  }
+
+  try {
+    const payloadPart = access.split('.')[1]
+    const base64 = payloadPart
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+
+    const binary = atob(base64)
+
+    const json = decodeURIComponent(
+      binary
+        .split('')
+        .map(char =>
+          '%' + char.charCodeAt(0).toString(16).padStart(2, '0')
+        )
+        .join('')
+    )
+
+    const payload = JSON.parse(json)
+
+    setUsername(payload.username || '')
+    setMode(payload.role === 'manager' ? 'manager' : 'user')
+
+  } catch (error) {
+    console.error('Ошибка восстановления профиля:', error)
+  }
+}, [access])
+
   // API REQUEST
 
   async function request(url, options = {}) {
@@ -316,7 +351,7 @@ useEffect(() => {
 
     const timer = setInterval(() => {
       loadComments(selectedTicket, true)
-    }, 500)
+    }, 300)
 
     return () => clearInterval(timer)
   }, [selectedTicket])
@@ -418,9 +453,12 @@ async function closeTicket() {
   function logout() {
     localStorage.removeItem('access')
     localStorage.removeItem('refresh')
+    
 
     setAccess('')
     setTickets([])
+    setUsername('')
+    setMode('user')
     setSelectedTicket(null)
     setComments([])
     setCommentText('')
