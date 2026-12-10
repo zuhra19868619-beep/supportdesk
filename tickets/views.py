@@ -19,11 +19,12 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-def generate_ai_reply_background(ticket_id, prompt):
+
+def generate_ai_reply_background(ticket_id, conversation):
     close_old_connections()
 
     try:
-        answer = generate_ai_response(prompt)
+        answer = generate_ai_response(conversation)
 
         if answer and answer.strip():
             ticket = Ticket.objects.get(id=ticket_id)
@@ -40,6 +41,7 @@ def generate_ai_reply_background(ticket_id, prompt):
 
     finally:
         close_old_connections()
+
 
 
 
@@ -137,6 +139,7 @@ class CommentListCreateView(generics.ListCreateAPIView):
         # ИИ отвечает только на сообщения пользователя
         if ticket.ai_enabled and self.request.user.role == 'user':
 
+            
             history = list(
                 Comment.objects.filter(
                     ticket=ticket
@@ -145,13 +148,24 @@ class CommentListCreateView(generics.ListCreateAPIView):
 
             history.reverse()
 
-            prompt = "\n".join(
-                f"{item.author.username if item.author else 'Поддержка'}: {item.text}"
-                for item in history
-            )
+            conversation = []
+
+            for item in history:
+                if item.author is None or item.author.role == 'manager':
+                    role = 'assistant'
+                else:
+                    role = 'user'
+
+                conversation.append({
+                    "role": role,
+                    "content": item.text
+                })
 
             threading.Thread(
                 target=generate_ai_reply_background,
-                args=(ticket.id, prompt),
+                args=(ticket.id, conversation),
                 daemon=True
             ).start()
+
+
+            
