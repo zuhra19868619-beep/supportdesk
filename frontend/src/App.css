@@ -1604,3 +1604,443 @@ select {
   padding: 14px 15px;
 }
 
+
+/* =========================================
+   SUPPORTDESK — PREMIUM MANAGER DASHBOARD
+========================================= */
+
+.manager-workspace {
+  --manager-bg: #090d1c;
+  --manager-panel: rgba(20, 27, 49, 0.88);
+  --manager-panel-light: rgba(29, 38, 66, 0.78);
+  --manager-border: rgba(151, 166, 220, 0.13);
+  --manager-text: #f1f4ff;
+  --manager-muted: #8994b5;
+  --manager-blue: #7188ff;
+  --manager-purple: #a477ff;
+
+  min-height: 100vh;
+  color: var(--manager-text);
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(83, 75, 190, .22), transparent 35%),
+    radial-gradient(ellipse at 88% 18%, rgba(31, 111, 190, .15), transparent 32%),
+    var(--manager-bg);
+}
+
+/* HEADER */
+
+.manager-workspace .workspace-header {
+  min-height: 82px;
+  height: auto;
+  padding: 14px 30px;
+  background: rgba(12, 17, 35, .88);
+  border-bottom: 1px solid var(--manager-border);
+  backdrop-filter: blur(18px);
+}
+
+.manager-workspace .workspace-logo {
+  color: white;
+  background: linear-gradient(135deg, #647cff, #a36aff);
+  box-shadow: 0 0 25px rgba(112, 112, 255, .35);
+}
+
+.manager-workspace .workspace-brand h1 {
+  color: white;
+  font-size: 21px;
+}
+
+.manager-workspace .workspace-brand h1 span {
+  color: #9b8aff;
+}
+
+.manager-workspace .workspace-brand p {
+  color: var(--manager-muted);
+  font-size: 10px;
+}
+
+.manager-workspace .account-avatar {
+  color: white;
+  background: linear-gradient(135deg, #617cff, #a16aff);
+}
+
+.manager-workspace .account-info strong {
+  color: white;
+}
+
+.manager-workspace .account-info span {
+  color: #9ba6c7;
+}
+
+.manager-workspace .logout-button {
+  color: #d9def2;
+  background: rgba(255,255,255,.055);
+  border: 1px solid var(--manager-border);
+  border-radius: 11px;
+  transition: .2s ease;
+}
+
+.manager-workspace .logout-button:hover {
+  color: white;
+  background: rgba(255, 91, 116, .14);
+  border-color: rgba(255, 91, 116, .4);
+}
+
+/* NOTIFICATIONS */
+
+.manager-workspace .workspace-notice {
+  margin: 15px 24px 0;
+  color: #a9f2d0;
+  background: rgba(36, 180, 125, .1);
+  border: 1px solid rgba(36, 180, 125, .25);
+}
+
+.manager-workspace .workspace-notice.error {
+  color: #ffb7c1;
+  background: rgba(220, 65, 95, .12);
+  border-color: rgba(220, 65, 95, .3);
+}
+
+/* THREE COLUMN LAYOUT */
+
+.manager-workspace .workspace-layout {
+  grid-template-columns:
+    minmax(230px, 270px)
+    minmax(350px, 1fr)
+    minmax(235px, 280px);
+  gap: 16px;
+  max-width: 1800px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px;
+  height: calc(100vh - 110px);
+}
+
+.manager-workspace .tickets-sidebar,
+.manager-workspace .chat-workspace,
+.manager-workspace .details-sidebar {
+  color: var(--manager-text);
+  background: var(--manager-panel);
+  border: 1px solid var(--manager-border);
+  border-radius: 19px;
+  box-shadow:
+    0 15px 45px rgba(0, 0, 0, .2),
+    inset 0 1px 0 rgba(255,255,255,.035);
+  backdrop-filter: blur(18px);
+}
+
+/* LEFT SIDEBAR */
+
+.manager-workspace .sidebar-heading {
+  padding: 23px 19px 18px;
+}
+
+.manager-workspace .section-eyebrow {
+  color: #9b8aff;
+  letter-spacing: 2px;
+  font-size: 9px;
+}
+
+.manager-workspace .sidebar-heading h2 {
+  color: white;
+  font-size: 19px;
+}
+
+.manager-workspace .ticket-count {
+  color: white;
+  background: linear-gradient(135deg, #647cff, #966bff);
+  border-radius: 9px;
+  box-shadow: 0 5px 18px rgba(111, 110, 255, .25);
+}
+
+.manager-workspace .ticket-search {
+  margin: 0 14px 15px;
+  color: var(--manager-muted);
+  background: rgba(255,255,255,.045);
+  border: 1px solid var(--manager-border);
+  border-radius: 11px;
+}
+
+.manager-workspace .ticket-search input {
+  color: white;
+  background: transparent;
+}
+
+.manager-workspace .ticket-search input::placeholder {
+  color: #75809f;
+}
+
+.manager-workspace .tickets-list {
+  padding: 5px 10px 14px;
+}
+
+.manager-workspace .ticket-item {
+  margin-bottom: 8px;
+  padding: 14px;
+  color: #dce2f7;
+  background: rgba(255,255,255,.025);
+  border: 1px solid transparent;
+  border-radius: 13px;
+  transition: .2s ease;
+}
+
+.manager-workspace .ticket-item:hover {
+  background: rgba(112, 130, 255, .09);
+  border-color: rgba(112, 130, 255, .2);
+  transform: translateY(-1px);
+}
+
+.manager-workspace .ticket-item.active {
+  background: linear-gradient(
+    115deg,
+    rgba(100, 121, 255, .2),
+    rgba(151, 105, 255, .11)
+  );
+  border-color: rgba(132, 133, 255, .42);
+  box-shadow: inset 3px 0 #8b83ff;
+}
+
+.manager-workspace .ticket-item strong,
+.manager-workspace .ticket-item h3 {
+  color: white;
+}
+
+.manager-workspace .ticket-item p {
+  color: #929dbd;
+}
+
+/* CHAT */
+
+.manager-workspace .chat-workspace {
+  overflow: hidden;
+}
+
+.manager-workspace .conversation-header {
+  padding: 20px 23px;
+  background: rgba(255,255,255,.025);
+  border-bottom: 1px solid var(--manager-border);
+}
+
+.manager-workspace .conversation-title h2 {
+  color: white;
+}
+
+.manager-workspace .conversation-title p {
+  color: var(--manager-muted);
+}
+
+.manager-workspace .conversation-messages {
+  background:
+    radial-gradient(circle at 50% 30%, rgba(91, 96, 190, .07), transparent 55%);
+}
+
+.manager-workspace .message-bubble {
+  color: #e6eaff;
+  background: rgba(255,255,255,.065);
+  border: 1px solid var(--manager-border);
+  border-radius: 15px;
+}
+
+.manager-workspace .message-bubble.own {
+  color: white;
+  background: linear-gradient(135deg, #526de2, #8058d8);
+  border: none;
+  box-shadow: 0 6px 20px rgba(89, 91, 220, .2);
+}
+
+.manager-workspace .message-meta {
+  color: #8994b5;
+}
+
+.manager-workspace .message-composer {
+  background: rgba(12, 17, 35, .8);
+  border-top: 1px solid var(--manager-border);
+}
+
+.manager-workspace .message-composer textarea {
+  color: white;
+  background: rgba(255,255,255,.055);
+  border: 1px solid var(--manager-border);
+  border-radius: 12px;
+}
+
+.manager-workspace .message-composer textarea::placeholder {
+  color: #7883a3;
+}
+
+.manager-workspace .send-message-button {
+  color: white;
+  background: linear-gradient(135deg, #647cff, #9568f5);
+  border-radius: 11px;
+  box-shadow: 0 5px 18px rgba(105, 111, 255, .22);
+  transition: .2s ease;
+}
+
+.manager-workspace .send-message-button:hover:not(:disabled) {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+
+/* RIGHT DETAILS PANEL */
+
+.manager-workspace .details-sidebar {
+  padding: 21px 16px;
+}
+
+.manager-workspace .details-heading h2 {
+  color: white;
+}
+
+.manager-workspace .details-heading p {
+  color: var(--manager-muted);
+}
+
+.manager-workspace .details-card {
+  color: #e8ecff;
+  background: rgba(255,255,255,.04);
+  border: 1px solid var(--manager-border);
+  border-radius: 14px;
+}
+
+.manager-workspace .details-label {
+  color: #9a8cff;
+  letter-spacing: 1.4px;
+}
+
+.manager-workspace .details-ticket-number {
+  color: #a99aff;
+}
+
+.manager-workspace .details-value,
+.manager-workspace .details-card h3 {
+  color: #e8ecff;
+}
+
+.manager-workspace .details-description {
+  color: #9aa5c4;
+}
+
+.manager-workspace .details-divider {
+  background: var(--manager-border);
+}
+
+.manager-workspace .details-card select,
+.manager-workspace .details-card input,
+.manager-workspace .details-card textarea {
+  color: white;
+  background: #171f39;
+  border: 1px solid var(--manager-border);
+  border-radius: 10px;
+}
+
+.manager-workspace .details-card select option {
+  color: white;
+  background: #171f39;
+}
+
+.manager-workspace .manager-card {
+  background: rgba(255,255,255,.04);
+  border: 1px solid var(--manager-border);
+  border-radius: 14px;
+}
+
+.manager-workspace .manager-avatar {
+  color: white;
+  background: linear-gradient(135deg, #647cff, #a16aff);
+}
+
+.manager-workspace .manager-info strong {
+  color: white;
+}
+
+.manager-workspace .manager-status {
+  color: #929dbd;
+}
+
+.manager-workspace .details-help {
+  color: #cbd4ff;
+  background: rgba(107, 113, 255, .1);
+  border: 1px solid rgba(107, 113, 255, .17);
+}
+
+.manager-workspace .details-help p {
+  color: #aab5d7;
+}
+
+/* AI SWITCH */
+
+.manager-workspace .ai-toggle {
+  background: #333d5d;
+}
+
+.manager-workspace .ai-toggle.active {
+  background: linear-gradient(135deg, #657cff, #a06aff);
+  box-shadow: 0 0 15px rgba(133, 112, 255, .35);
+}
+
+/* STATUS BADGES */
+
+.manager-workspace .details-status.new {
+  color: #ffd58b;
+  background: rgba(255, 181, 75, .13);
+}
+
+.manager-workspace .details-status.in_progress {
+  color: #a9bcff;
+  background: rgba(100, 133, 255, .16);
+}
+
+.manager-workspace .details-status.resolved {
+  color: #8ce6bd;
+  background: rgba(55, 190, 130, .13);
+}
+
+/* EMPTY STATES */
+
+.manager-workspace .details-empty p {
+  color: #e0e6ff;
+}
+
+.manager-workspace .details-empty span {
+  color: #8994b5;
+}
+
+/* FOOTER */
+
+.manager-workspace .workspace-footer {
+  color: #66718f;
+}
+
+/* SCROLLBARS */
+
+.manager-workspace .tickets-list::-webkit-scrollbar-thumb,
+.manager-workspace .conversation-messages::-webkit-scrollbar-thumb,
+.manager-workspace .details-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(143, 153, 204, .3);
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 1150px) {
+  .manager-workspace .workspace-layout {
+    height: auto;
+    min-height: calc(100vh - 110px);
+    overflow: visible;
+  }
+}
+
+@media (max-width: 750px) {
+  .manager-workspace .workspace-layout {
+    padding: 13px;
+    gap: 13px;
+  }
+
+  .manager-workspace .tickets-sidebar,
+  .manager-workspace .chat-workspace,
+  .manager-workspace .details-sidebar {
+    border-radius: 15px;
+  }
+
+  .manager-workspace .workspace-header {
+    padding: 13px 16px;
+  }
+}

@@ -661,7 +661,7 @@ async function closeTicket() {
   // MAIN WORKSPACE
 
   return (
-    <main className="workspace">
+    <main className={`workspace ${isManager ? 'manager-workspace' : 'user-workspace'}`}>
 
       {/* HEADER */}
 
