@@ -39,40 +39,37 @@ function App() {
   const isManager = mode === 'manager'
 
   // ВОССТАНОВЛЕНИЕ ПРОФИЛЯ ПО JWT
+    // ВОССТАНОВЛЕНИЕ ПРОФИЛЯ ПО JWT
 useEffect(() => {
-  if (!access) {
-    setUsername('')
-    setMode('user')
-    return
-  }
+    if (!access) {
+        setUsername('');
+        setMode('user');
+        return;
+    }
 
-  try {
-    const payloadPart = access.split('.')[1]
-    const base64 = payloadPart
-      .replace(/-/g, '+')
-      .replace(/_/g, '/')
+    let cancelled = false;
 
-    const binary = atob(base64)
+    async function restoreProfile() {
+        try {
+            const profile = await request('/me/');
 
-    const json = decodeURIComponent(
-      binary
-        .split('')
-        .map(char =>
-          '%' + char.charCodeAt(0).toString(16).padStart(2, '0')
-        )
-        .join('')
-    )
+            if (cancelled) return;
 
-    const payload = JSON.parse(json)
+            setUsername(profile.username || '');
+            setMode(profile.role === 'manager' ? 'manager' : 'user');
+        } catch (error) {
+            if (!cancelled) {
+                console.error('Ошибка восстановления профиля:', error);
+            }
+        }
+    }
 
-    setUsername(payload.username || '')
-    setMode(payload.role === 'manager' ? 'manager' : 'user')
+    restoreProfile();
 
-  } catch (error) {
-    console.error('Ошибка восстановления профиля:', error)
-  }
-}, [access])
-
+    return () => {
+        cancelled = true;
+    };
+}, [access]);
   // API REQUEST
 
   async function request(url, options = {}) {
