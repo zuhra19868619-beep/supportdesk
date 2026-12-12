@@ -658,14 +658,6 @@ async function closeTicket() {
       </main>
     )
   }
-
-    if (isManager) {
-    return (
-      <main className="manager-redesign">
-        {/* НОВАЯ ПАНЕЛЬ МЕНЕДЖЕРА */}
-      </main>
-    )
-  }
   // MAIN WORKSPACE
 
   return (
