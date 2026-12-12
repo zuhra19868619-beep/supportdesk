@@ -708,7 +708,7 @@ async function closeTicket() {
             className="theme-toggle"
             onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           >
-            {theme === 'dark' ? '☀️ Светлая' : '🌙 Тёмная'}
+            {theme === 'dark' ? '☀️ ' : '🌙 '}
           </button>
 
           <button
