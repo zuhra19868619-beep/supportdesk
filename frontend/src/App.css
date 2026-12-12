@@ -2420,3 +2420,35 @@ select {
     align-items: flex-end;
   }
 }
+
+/* LIGHT THEME — MANAGER */
+.manager-workspace[theme="light"] {
+  --manager-bg: #f1f5f9;
+  --manager-panel: #ffffff;
+  --manager-light: #e8eef8;
+  --manager-border: #d7dfeb;
+  --manager-text: #172033;
+  --manager-muted: #64748b;
+  --manager-blue: #2563eb;
+  --manager-purple: #7c3aed;
+
+  background: var(--manager-bg);
+  color: var(--manager-text);
+}
+
+.manager-workspace[theme="light"] .workspace-header,
+.manager-workspace[theme="light"] .tickets-sidebar,
+.manager-workspace[theme="light"] .chat-workspace,
+.manager-workspace[theme="light"] .details-sidebar {
+  background: var(--manager-panel);
+  color: var(--manager-text);
+  border-color: var(--manager-border);
+}
+
+.manager-workspace[theme="light"] input,
+.manager-workspace[theme="light"] select,
+.manager-workspace[theme="light"] textarea {
+  background: var(--manager-light);
+  color: var(--manager-text);
+  border-color: var(--manager-border);
+}

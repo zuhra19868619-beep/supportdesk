@@ -4,6 +4,14 @@ import './App.css'
 const API = '/api'
 
 function App() {
+
+    const [theme, setTheme] = useState(
+    () => localStorage.getItem('supportdesk-theme') || 'dark'
+  )
+
+  useEffect(() => {
+    localStorage.setItem('supportdesk-theme', theme)
+  }, [theme])
   const [mode, setMode] = useState('user')
   const [authMode, setAuthMode] = useState('register')
 
@@ -661,7 +669,7 @@ async function closeTicket() {
   // MAIN WORKSPACE
 
   return (
-    <main className={`workspace ${isManager ? 'manager-workspace' : 'user-workspace'}`}>
+    <main className={`workspace ${isManager ? 'manager-workspace' : 'user-workspace'} theme-${theme}`}>
 
       {/* HEADER */}
 
@@ -694,6 +702,14 @@ async function closeTicket() {
               <span>{isManager ? 'Менеджер' : 'Пользователь'}</span>
             </div>
           </div>
+          
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? '☀️ Светлая' : '🌙 Тёмная'}
+          </button>
 
           <button
             className="logout-button"
