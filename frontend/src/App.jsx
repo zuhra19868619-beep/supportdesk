@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import './App.css'
 
 const API = '/api'
@@ -34,6 +34,13 @@ function App() {
   const [comments, setComments] = useState([])
   const [commentText, setCommentText] = useState('')
   const [commentsLoading, setCommentsLoading] = useState(false)
+  const messagesEndRef = useRef(null)
+  useEffect(() => {
+  messagesEndRef.current?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'end'
+  })
+}, [comments.length, selectedTicket?.id])
  
 
   const [error, setError] = useState('')
@@ -999,7 +1006,7 @@ async function closeTicket() {
                   ))
                 )}
               
-              
+              <div ref={messagesEndRef} />
               </div>
 
                {selectedTicket.status !== 'closed' && (
