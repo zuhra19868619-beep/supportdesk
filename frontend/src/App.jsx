@@ -363,7 +363,7 @@ useEffect(() => {
 
     const timer = setInterval(() => {
       loadComments(selectedTicket, true)
-    }, 300)
+    }, 1500)
 
     return () => clearInterval(timer)
   }, [selectedTicket])
