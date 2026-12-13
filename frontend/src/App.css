@@ -2495,3 +2495,273 @@ select {
 .manager-workspace.theme-light a {
   color: #2563eb;
 }
+
+
+/* =========================================
+   MOBILE RESPONSIVE — SUPPORT DESK
+   Desktop styles remain unchanged.
+========================================= */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+}
+
+body {
+  width: 100%;
+  min-width: 320px;
+  margin: 0;
+  overflow-x: hidden;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+/* Tablets and phones */
+@media (max-width: 768px) {
+
+  body {
+    overflow-x: hidden;
+  }
+
+  .workspace,
+  .manager-workspace,
+  .user-workspace {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: auto;
+    padding: 10px;
+    gap: 10px;
+    overflow-x: hidden;
+  }
+
+  /* Header */
+  .workspace-header {
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 64px;
+    padding: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .workspace-brand {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .header-right {
+    max-width: 100%;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .account-info {
+    min-width: 0;
+  }
+
+  .account-info strong,
+  .account-info span {
+    overflow-wrap: anywhere;
+  }
+
+  /* Main workspace layout */
+  .workspace,
+  .manager-workspace,
+  .user-workspace {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tickets-sidebar,
+  .chat-workspace,
+  .details-sidebar {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: none;
+    margin: 0;
+  }
+
+  /* Tickets list */
+  .tickets-sidebar {
+    min-height: 220px;
+    max-height: 42dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px;
+  }
+
+  .tickets-sidebar input,
+  .tickets-sidebar select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .tickets-sidebar button {
+    max-width: 100%;
+  }
+
+  /* Chat */
+  .chat-workspace {
+    min-height: 55dvh;
+    height: auto;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .conversation-header {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .conversation-header > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .messages-container,
+  .chat-messages {
+    min-width: 0;
+    width: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .message {
+    max-width: 88%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .composer,
+  .composer-bottom {
+    width: 100%;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .composer textarea,
+  .composer input {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1;
+  }
+
+  /* Information panel */
+  .details-sidebar {
+    min-height: 180px;
+    max-height: none;
+    overflow: visible;
+    padding: 14px;
+  }
+
+  /* Forms and controls */
+  input,
+  select,
+  textarea,
+  button {
+    max-width: 100%;
+    font-size: 16px;
+  }
+
+  input,
+  select,
+  textarea {
+    min-width: 0;
+  }
+
+  button {
+    min-height: 40px;
+    white-space: normal;
+  }
+
+  /* Avoid oversized elements */
+  .workspace *,
+  .manager-workspace *,
+  .user-workspace * {
+    min-width: 0;
+  }
+
+  /* Footer */
+  .page-footer {
+    width: 100%;
+    padding: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+/* Small phones */
+@media (max-width: 480px) {
+
+  .workspace,
+  .manager-workspace,
+  .user-workspace {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .workspace-header {
+    padding: 10px;
+    min-height: 58px;
+  }
+
+  .workspace-brand h1 {
+    font-size: 19px;
+  }
+
+  .tickets-sidebar {
+    padding: 12px;
+    max-height: 38dvh;
+  }
+
+  .chat-workspace {
+    min-height: 58dvh;
+  }
+
+  .details-sidebar {
+    padding: 12px;
+  }
+
+  .conversation-header {
+    padding: 10px;
+  }
+
+  .message {
+    max-width: 92%;
+  }
+
+  .composer button {
+    flex-shrink: 0;
+  }
+
+  .page-footer {
+    font-size: 11px;
+  }
+}
