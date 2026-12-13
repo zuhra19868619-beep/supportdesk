@@ -2046,29 +2046,17 @@ select {
 }
 
 
-/* =========================================
-   SUPPORT DESK — MOBILE LAYOUT FIX
-========================================= */
+
+
+/* ==========================================
+   SUPPORTDESK — USER MOBILE VERSION
+   Only user interface. Desktop and manager
+   interface remain unchanged.
+========================================== */
 
 @media (max-width: 768px) {
 
-  html,
-  body,
-  #root {
-    width: 100%;
-    min-width: 320px;
-    min-height: 100%;
-    height: auto;
-    overflow-x: hidden;
-  }
-
-  body {
-    margin: 0;
-  }
-
-  /* Main layout */
-  .workspace,
-  .manager-workspace,
+  /* Main page */
   .user-workspace {
     display: flex !important;
     flex-direction: column !important;
@@ -2081,169 +2069,395 @@ select {
     padding: 10px !important;
     gap: 12px !important;
     overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  .user-workspace *,
+  .user-workspace *::before,
+  .user-workspace *::after {
+    box-sizing: border-box;
   }
 
   /* Header */
-  .workspace-header {
-    width: 100% !important;
-    height: auto !important;
-    min-height: 60px;
-    padding: 12px !important;
+  .user-workspace .workspace-header {
+    position: relative;
+    display: flex !important;
     flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    width: 100% !important;
+    min-width: 0;
+    height: auto !important;
+    min-height: 64px;
+    padding: 12px !important;
     gap: 10px;
   }
 
-  .workspace-brand,
-  .header-right,
-  .account-info {
+  .user-workspace .workspace-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
     min-width: 0;
-    max-width: 100%;
+    flex: 1 1 140px;
   }
 
-  /* Tickets panel — no clipping */
-  .tickets-sidebar {
+  .user-workspace .workspace-brand h1 {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+
+  .user-workspace .workspace-brand p {
+    font-size: 10px;
+  }
+
+  .user-workspace .header-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .user-workspace .account-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .user-workspace .account-info strong {
+    display: block;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  .user-workspace .account-info span {
+    display: block;
+    font-size: 10px;
+  }
+
+  .user-workspace .theme-toggle,
+  .user-workspace .logout-button {
+    min-height: 40px;
+    padding: 8px 11px;
+    flex-shrink: 0;
+  }
+
+  /* Notifications */
+  .user-workspace .workspace-notice {
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Main layout */
+  .user-workspace .workspace-layout {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    gap: 12px !important;
+    overflow: visible !important;
+  }
+
+  /* Tickets panel */
+  .user-workspace .tickets-sidebar {
+    display: flex !important;
+    flex-direction: column !important;
     width: 100% !important;
     min-width: 0 !important;
     height: auto !important;
     min-height: 0 !important;
     max-height: none !important;
     flex: none !important;
+    padding: 15px !important;
     overflow: visible !important;
-    padding: 14px !important;
+    border-radius: 18px;
   }
 
-  .tickets-sidebar form,
-  .tickets-sidebar .create-ticket-form {
-    width: 100%;
+  .user-workspace .sidebar-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .user-workspace .sidebar-heading h2 {
+    font-size: 21px;
+  }
+
+  /* Create ticket */
+  .user-workspace .new-ticket-button {
+    width: 100% !important;
+    min-height: 48px;
+    margin: 12px 0;
+  }
+
+  .user-workspace .create-ticket-panel {
+    display: flex;
+    flex-direction: column;
+    width: 100% !important;
+    min-width: 0;
     height: auto !important;
     max-height: none !important;
+    gap: 10px;
     overflow: visible !important;
   }
 
-  .tickets-sidebar input,
-  .tickets-sidebar select,
-  .tickets-sidebar textarea {
+  .user-workspace .create-ticket-panel input,
+  .user-workspace .create-ticket-panel textarea,
+  .user-workspace .create-ticket-panel select {
     width: 100% !important;
+    min-width: 0 !important;
     max-width: 100% !important;
+    font-size: 16px !important;
+  }
+
+  .user-workspace .create-ticket-panel textarea {
+    min-height: 110px;
+    resize: vertical;
+  }
+
+  .user-workspace .create-ticket-panel button {
+    width: 100%;
+    min-height: 46px;
+  }
+
+  /* Search */
+  .user-workspace .ticket-search {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    margin: 10px 0;
+  }
+
+  .user-workspace .ticket-search input {
+    width: 100% !important;
     min-width: 0 !important;
     font-size: 16px !important;
   }
 
-  /* Ticket list */
-  .tickets-list {
-    max-height: 45dvh;
-    overflow-y: auto;
-    overflow-x: hidden;
+  /* Filter */
+  .user-workspace .tickets-list-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
   }
 
-  /* Chat panel */
-  .chat-workspace {
+  .user-workspace .status-filter {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  .user-workspace .tickets-list-heading button {
+    flex: 0 0 42px;
+    min-height: 42px;
+  }
+
+  /* Ticket list */
+  .user-workspace .tickets-list {
+    width: 100%;
+    min-width: 0;
+    max-height: 300px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .user-workspace .ticket-list-item {
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .user-workspace .sidebar-footer {
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  /* Chat */
+  .user-workspace .chat-workspace {
     display: flex !important;
     flex-direction: column !important;
     width: 100% !important;
     min-width: 0 !important;
     height: auto !important;
-    min-height: 65dvh !important;
+    min-height: 55dvh !important;
     max-height: none !important;
     flex: none !important;
     overflow: visible !important;
+    border-radius: 18px;
   }
 
-  .conversation-header {
+  .user-workspace .chat-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     width: 100%;
-    flex-wrap: wrap;
-    gap: 8px;
+    min-height: 55dvh;
+    padding: 25px 16px;
+    text-align: center;
   }
 
-  .messages-container,
-  .chat-messages {
+  .user-workspace .chat-empty-state h2 {
+    font-size: 22px;
+  }
+
+  .user-workspace .chat-empty-state p {
+    max-width: 300px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* Conversation header */
+  .user-workspace .conversation-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
     width: 100%;
     min-width: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
+    padding: 14px;
+    gap: 10px;
   }
 
-  .message {
-    max-width: 90%;
+  .user-workspace .conversation-title {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .user-workspace .conversation-title h2 {
+    overflow-wrap: anywhere;
+    font-size: 19px;
+  }
+
+  /* Messages */
+  .user-workspace .conversation-messages {
+    width: 100%;
+    min-width: 0;
+    min-height: 180px;
+    max-height: 55dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 12px;
+    overscroll-behavior: contain;
+  }
+
+  .user-workspace .message-row {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .user-workspace .message-content {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .user-workspace .message-meta {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .user-workspace .message-bubble {
+    max-width: 100%;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
 
-  .composer,
-  .composer-bottom {
+  /* Message composer */
+  .user-workspace .message-composer {
+    display: flex;
+    flex-direction: column;
     width: 100%;
     min-width: 0;
-    gap: 8px;
+    padding: 12px;
+    gap: 10px;
   }
 
-  .composer textarea,
-  .composer input {
-    min-width: 0;
-    width: 100%;
-    font-size: 16px;
-  }
-
-  /* Details panel */
-  .details-sidebar {
+  .user-workspace .message-composer textarea {
     width: 100% !important;
     min-width: 0 !important;
-    height: auto !important;
-    min-height: 180px;
-    max-height: none !important;
-    flex: none !important;
-    overflow: visible !important;
-  }
-
-  /* All controls */
-  input,
-  select,
-  textarea {
+    max-width: 100% !important;
+    min-height: 75px;
     font-size: 16px !important;
-    max-width: 100%;
   }
 
-  button {
-    max-width: 100%;
-    min-height: 42px;
+  .user-workspace .composer-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .user-workspace .send-message-button {
+    min-height: 44px;
+  }
+
+  /* Details panel is unnecessary for the user on mobile */
+  .user-workspace .details-sidebar {
+    display: none !important;
   }
 
   /* Footer */
-  .page-footer {
-    width: 100%;
+  .user-workspace .workspace-footer {
+    display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    justify-content: space-between;
+    width: 100%;
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  /* Prevent horizontal overflow */
+  .user-workspace {
+    overflow-x: clip !important;
   }
 }
 
-/* Small phones */
-@media (max-width: 480px) {
+/* Extra small phones */
+@media (max-width: 380px) {
 
-  .workspace,
-  .manager-workspace,
   .user-workspace {
-    padding: 8px !important;
-    gap: 10px !important;
+    padding: 7px !important;
+    gap: 9px !important;
   }
 
-  .workspace-header {
-    padding: 10px !important;
+  .user-workspace .workspace-header {
+    padding: 9px !important;
   }
 
-  .tickets-sidebar,
-  .chat-workspace,
-  .details-sidebar {
-    border-radius: 16px;
+  .user-workspace .workspace-brand h1 {
+    font-size: 17px;
   }
 
-  .tickets-sidebar {
+  .user-workspace .account-info strong {
+    max-width: 65px;
+  }
+
+  .user-workspace .tickets-sidebar {
     padding: 12px !important;
   }
 
-  .chat-workspace {
-    min-height: 60dvh !important;
-  }
-
-  .workspace-brand h1 {
+  .user-workspace .chat-empty-state h2 {
     font-size: 19px;
   }
 }
