@@ -2422,33 +2422,76 @@ select {
 }
 
 /* LIGHT THEME — MANAGER */
-.manager-workspace.theme-light{
+.manager-workspace.theme-light {
   --manager-bg: #f1f5f9;
   --manager-panel: #ffffff;
-  --manager-light: #e8eef8;
-  --manager-border: #d7dfeb;
+  --manager-light: #f8fafc;
+  --manager-border: #dbe2ea;
   --manager-text: #172033;
   --manager-muted: #64748b;
   --manager-blue: #2563eb;
   --manager-purple: #7c3aed;
 
-  background: var(--manager-bg);
-  color: var(--manager-text);
+  background: var(--manager-bg) !important;
+  color: var(--manager-text) !important;
 }
 
+/* Основные панели */
 .manager-workspace.theme-light .workspace-header,
 .manager-workspace.theme-light .tickets-sidebar,
 .manager-workspace.theme-light .chat-workspace,
 .manager-workspace.theme-light .details-sidebar {
-  background: var(--manager-panel);
-  color: var(--manager-text);
-  border-color: var(--manager-border);
+  background: #ffffff !important;
+  color: #172033 !important;
+  border-color: #dbe2ea !important;
 }
 
+/* Имя менеджера и пользователя */
+.manager-workspace.theme-light .account-info strong,
+.manager-workspace.theme-light .account-info div,
+.manager-workspace.theme-light .ticket-title,
+.manager-workspace.theme-light .conversation-header,
+.manager-workspace.theme-light h1,
+.manager-workspace.theme-light h2,
+.manager-workspace.theme-light h3 {
+  color: #172033 !important;
+}
+
+/* Второстепенные подписи */
+.manager-workspace.theme-light .account-info span,
+.manager-workspace.theme-light .workspace-brand p,
+.manager-workspace.theme-light small,
+.manager-workspace.theme-light .muted {
+  color: #64748b !important;
+}
+
+/* Поля ввода */
 .manager-workspace.theme-light input,
 .manager-workspace.theme-light select,
 .manager-workspace.theme-light textarea {
-  background: var(--manager-light);
-  color: var(--manager-text);
-  border-color: var(--manager-border);
+  background: #f8fafc !important;
+  color: #172033 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.manager-workspace.theme-light input::placeholder,
+.manager-workspace.theme-light textarea::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1;
+}
+
+/* Текст карточек и обращений */
+.manager-workspace.theme-light .ticket-item,
+.manager-workspace.theme-light .ticket-card {
+  color: #172033 !important;
+}
+
+/* Кнопки */
+.manager-workspace.theme-light button {
+  color: #334155;
+}
+
+/* Ссылки и акценты */
+.manager-workspace.theme-light a {
+  color: #2563eb;
 }
