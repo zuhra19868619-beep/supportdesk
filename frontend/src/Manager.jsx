@@ -7,12 +7,13 @@ import {
   CheckCheck, Folder, ArrowLeft, Headphones, Filter
 } from 'lucide-react'
 import {api,post,leave,remember,remembered} from './api'
+import Feedback from './Feedback'
 import {download} from './download'
 import Knowledge from './Knowledge'
 import './Manager.css'
 
 const states={new:'Новая',in_progress:'В работе',resolved:'Решено',closed:'Закрыто'}
-const sections={create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
+const sections={aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
 const initial={mine:0,unread:0,status:'',category:'',agent:'',q:'',old:0,page:1}
 const day=v=>new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'})
 const time=v=>new Date(v).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
@@ -301,6 +302,7 @@ export default function Manager({me}){
         onClick={()=>k==='all'||k==='mine'?narrow({mine:Number(k==='mine')},true):modal(k)}>
         <Icon/>{name}{n!=null&&<em>{n}</em>}</button>)}
         {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
+      {lead&&<button className="mx-nav" onClick={()=>modal('aiSettings')}><Sparkles/>Настройки ИИ</button>}
       <div className="mx-art"/>
     </nav>
     <main className="mx-main">
@@ -358,6 +360,7 @@ export default function Manager({me}){
                   {m.role==='user'&&<Avatar name={chat.owner}/>}
                   <div>{m.role==='ai'&&<b>ИИ-помощник</b>}{m.role==='manager'&&m.sender!==me.username&&<b>{m.sender}</b>}
                   <span>{m.text}</span>{m.file&&<button onClick={()=>download(id,m.id).catch(e=>warn(e.message))}><Paperclip/>{m.file}</button>}
+                  <Feedback id={id} m={m} refresh={reload} warn={warn}/>
                   <div className="mx-msgline">
                   {m.role==='user'&&!closed&&<button disabled={busy} onClick={()=>suggest(m.id)}><Sparkles/>ИИ-ответ</button>}
                   <time>{time(m.at)} {m.role==='manager'&&(m.read?<CheckCheck/>:<Check/>)}</time></div></div>
@@ -418,6 +421,13 @@ export default function Manager({me}){
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>
+        {panel==='aiSettings'&&lead&&overview&&<form onSubmit={e=>{
+          e.preventDefault()
+          const prompt=e.currentTarget.elements.stylePrompt.value
+          run(async()=>{await post('/team/settings/',{prompt});modal()})
+        }}><label>Инструкция для ИИ<textarea rows={7} name="stylePrompt" defaultValue={overview.prompt||''} maxLength={2000} placeholder="Обращайся на Вы, отвечай короткими шагами."/></label>
+        <small>Стиль ответов по базе знаний. Правила безопасности, приветствия и передача специалисту остаются неизменными. Не добавляйте персональные данные. Текст отправляется модели Cloudflare.</small>
+        <button disabled={busy}>Сохранить</button></form>}
         {panel==='team'&&lead&&<button onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}
         {panel==='create'&&lead&&<form onSubmit={createManager}>
           <label>E-mail сотрудника<input type="email" name="email" autoComplete="off" maxLength={150} required/></label>
@@ -465,6 +475,10 @@ export default function Manager({me}){
         </>}
         {panel==='stats'&&stats&&<>
           <p>За 7 дней · Самарканд</p>
+          <div className="pulse"><strong>Создано · {stats.new.reduce((a,b)=>a+b,0)}</strong>　<b>Решено · {stats.resolved.reduce((a,b)=>a+b,0)}</b>
+          <div>{stats.days.map((d,i)=><section key={d}>
+            {[stats.new[i],stats.resolved[i]].map((v,j)=><i key={j} style={{height:(v*100/Math.max(1,...stats.new,...stats.resolved))+'px'}}><span>{v}</span></i>)}
+            <small>{day(d).split(' ')[0]}</small></section>)}</div></div>
           <table><thead><tr><th>Дата</th><th>Создано</th><th>Решено</th><th>Ответ</th></tr></thead>
           <tbody>{stats.days.map((d,i)=><tr key={d}><td>{day(d)}</td><td>{stats.new[i]}</td><td>{stats.resolved[i]}</td><td>{duration(stats.response[i])}</td></tr>)}</tbody></table>
           <small>Ответ — среднее время от создания обращения до первого ответа менеджера, без реплик ИИ. Прочерк означает отсутствие данных.</small>

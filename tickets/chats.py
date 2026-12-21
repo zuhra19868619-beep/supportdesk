@@ -53,7 +53,7 @@ def message(item, staff=False):
     role = ('ai' if item.is_ai else 'system' if item.author_id is None
             else 'manager' if item.author.role == 'manager' else 'user')
     filename = getattr(item, 'filename', None)
-    return dict(id=item.pk, role=role, text=item.text, at=item.created_at, file=filename,
+    return dict(id=item.pk, reactions=list(item.reactions.values()), role=role, text=item.text, at=item.created_at, file=filename,
                 read=bool(item.read_by_user_at if role == 'manager' else item.read_by_manager_at),
                 sender=item.author.username if staff and role=='manager' else None)
 
@@ -65,7 +65,7 @@ REQUEST = 'Клиент просит подключиться · Обращен�
 
 
 def greeting(text):
-    return bool(re.fullmatch(r'(привет(ствую)?|здравствуй(те)?|доброе утро|добрый (день|вечер)|салом|assalomu alaykum|hello|hi)[\s!.,?👋]*',text.strip(),re.I))
+    return bool(re.fullmatch(r'(privet+|privetstvuyu|zdravstvuyte|salom|приветик|приве+т+|привет(ствую)?|здравствуй(те)?|доброе утро|добрый (день|вечер)|салом|assalomu alaykum|hello|hi)[\s!.,?👋]*',text.strip(),re.I))
 
 
 @transaction.atomic
@@ -89,11 +89,34 @@ def finish_reply(ticket_id, question_id, result):
     ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
 
 
+CLARIFY = 'Подскажите, пожалуйста, '
+def dialogue(ticket_id, question_id, text):
+    if greeting(text):
+        return GREET
+    if re.search(r'\b(оператор|менеджер|позовите менеджера|соедини(?:те)? с (?:человеком|менеджером|оператором))\b',text,re.I):
+        return NO_ANSWER
+    if text.lower().strip(' .!') in ('спасибо','благодарю','thanks'):
+        return 'Пожалуйста! Если появятся ещё вопросы, напишите здесь.'
+    prior=list(Comment.objects.filter(ticket_id=ticket_id,pk__lt=question_id).order_by('-pk').values_list('is_ai','text')[:2])
+    clarifying=bool(prior and prior[0][0] and prior[0][1].startswith(CLARIFY))
+    query=prior[1][1][:500]+' — '+text if clarifying and len(prior)>1 else text
+    answer=generate_ai_response([{'role':'user','content':query}])
+    if clarifying or (answer and answer.strip() not in ('',NO_ANSWER)):
+        return answer
+    for pattern, detail in [
+        ('парол|войти|вход|аккаунт','на каком шаге не получается войти и что написано на экране? Пароль и коды присылать не нужно.'),
+        ('оплат|платёж|карт','платёж отклонён или деньги уже списаны? Не указывайте реквизиты карты.'),
+        ('достав|заказ','вы хотите уточнить срок, изменить адрес или проверить статус заказа?')]:
+        if re.search(pattern,text,re.I):
+            return CLARIFY+detail
+    return CLARIFY+'что вы хотите сделать и что происходит сейчас? Так я смогу точнее помочь.'
+
+
 def reply(ticket_id, question_id, text):
     try:
         close_old_connections()
         try:
-            result = GREET if greeting(text) else generate_ai_response([{'role': 'user', 'content': text}])
+            result = dialogue(ticket_id,question_id,text)
         except Exception:
             logger.exception('Could not generate chat response')
             result = NO_ANSWER
@@ -184,6 +207,25 @@ class ChatViewSet(viewsets.GenericViewSet):
         order = ['-waiting'] if request.user.role == 'manager' else []
         page = self.paginate_queryset(chats.order_by(*order, '-activity', '-pk'))
         return self.get_paginated_response([summary(t) for t in page])
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def react(self, request, pk=None):
+        ticket = self.get_object()
+        if request.user.role=='manager':
+            require_owner(request.user,ticket)
+        mid=serializers.IntegerField(min_value=1).run_validation(request.data.get('message'))
+        emoji=serializers.ChoiceField(choices=['👍','❤️','🙏','👎']).run_validation(request.data.get('emoji'))
+        item=get_object_or_404(ticket.comments.select_for_update(),pk=mid)
+        if not item.author_id and not item.is_ai:
+            raise PermissionDenied()
+        key=str(request.user.pk)
+        if item.reactions.get(key)==emoji:
+            del item.reactions[key]
+        else:
+            item.reactions[key]=emoji
+        item.save(update_fields=['reactions'])
+        return Response({'reactions':list(item.reactions.values())})
 
     def retrieve(self, request, pk=None):
         ticket = self.get_object()

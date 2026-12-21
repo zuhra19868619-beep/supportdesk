@@ -43,3 +43,31 @@ class Roles(APITestCase):
         self.assertEqual(self.client.get(self.chat).status_code,404)
         self.assertEqual(self.client.post(self.claim).status_code,409)
         self.assertEqual(self.client.post(f'/api/desk/{self.ticket.pk}/change/',{'field':'assigned','value':self.op.pk}).status_code,403)
+
+    def test_prompt_permissions(self):
+        self.assertEqual(self.client.post(self.url,{'prompt':'brief'}).status_code,200)
+        self.client.force_authenticate(self.op)
+        self.assertEqual(self.client.post(self.url,{'prompt':'other'}).status_code,403)
+        self.assertEqual(Policy.objects.get().prompt,'brief')
+
+    def test_react(self):
+        msg=self.ticket.comments.create(author=self.user,text='Hi')
+        data={'message':msg.pk,'emoji':'👍'}
+        self.client.force_authenticate(self.user)
+        for expected in [['👍'],[]]:
+            self.assertEqual(self.client.post(self.chat+'react/',data).data['reactions'],expected)
+        self.client.force_authenticate(User.objects.create_user(username='other'))
+        self.assertEqual(self.client.post(self.chat+'react/',data).status_code,404)
+
+    def test_dialogue(self):
+        from unittest.mock import patch
+        from .chats import dialogue,GREET,NO_ANSWER,CLARIFY
+        self.assertEqual(dialogue(self.ticket.pk,1,'Privet'),GREET)
+        q=self.ticket.comments.create(author=self.user,text='Оплата')
+        with patch('tickets.chats.generate_ai_response',return_value=NO_ANSWER) as model:
+            reply=dialogue(self.ticket.pk,q.pk,q.text)
+            self.assertTrue(reply.startswith(CLARIFY))
+            self.ticket.comments.create(is_ai=True,text=reply)
+            q=self.ticket.comments.create(author=self.user,text='Деньги списаны')
+            self.assertEqual(dialogue(self.ticket.pk,q.pk,q.text),NO_ANSWER)
+            self.assertIn('Оплата',model.call_args.args[0][0]['content'])

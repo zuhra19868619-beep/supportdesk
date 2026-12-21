@@ -57,6 +57,10 @@ class TeamSettings(APIView):
     @transaction.atomic
     def post(self,request):
         config=Policy.objects.select_for_update().get(pk=1)
+        if 'prompt' in request.data:
+            config.prompt=serializers.CharField(max_length=2000,allow_blank=True).run_validation(request.data['prompt'])
+            config.save(update_fields=['prompt'])
+            return Response({'prompt':config.prompt})
         if 'enabled' in request.data:
             config.enabled=serializers.BooleanField().run_validation(request.data['enabled'])
             config.save(update_fields=['enabled'])

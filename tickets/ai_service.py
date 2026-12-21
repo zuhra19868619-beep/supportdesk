@@ -25,13 +25,15 @@ def generate_ai_response(conversation):
     account = os.getenv('CLOUDFLARE_ACCOUNT_ID')
     token = os.getenv('CLOUDFLARE_API_TOKEN')
     if account and token:
+        from .models import Policy
+        style = Policy.objects.filter(pk=1).values_list('prompt',flat=True).first() or ''
         try:
             response = requests.post(
                 f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/google/gemma-4-26b-a4b-it',
                 headers={'Authorization': f'Bearer {token}'},
                 json={
                     'messages': [
-                        {'role': 'system', 'content': SYSTEM_PROMPT},
+                        {'role': 'system', 'content': 'Пожелания к стилю: '+style+'\nОбязательные правила имеют приоритет: '+SYSTEM_PROMPT},
                         {'role': 'user', 'content': json.dumps({
                             'question': question[:1500], 'passages': passages
                         }, ensure_ascii=False)},

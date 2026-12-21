@@ -137,7 +137,7 @@ class DeskViewSet(viewsets.GenericViewSet):
             load=Count('cases', filter=~Q(cases__ticket__status__in=FINAL)))
         categories = Category.objects.annotate(total=Count('ticket')).order_by('name')
         return Response(dict(
-            enabled=policy().enabled, stats=stats() if leader else None, team=[dict(id=u.pk, name=u.get_full_name() or u.username,
+            prompt=policy().prompt if leader else None, enabled=policy().enabled, stats=stats() if leader else None, team=[dict(id=u.pk, name=u.get_full_name() or u.username,
                                      online=online(u), load=u.load) for u in team],
             categories=list(categories.values('id','name','total')),
             templates=list(ReplyTemplate.objects.order_by('title').values()),

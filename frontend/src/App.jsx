@@ -6,6 +6,7 @@ import Knowledge from './Knowledge'
 import './App.css'
 import './Client.css'
 import Manager from './Manager'
+import Feedback from './Feedback'
 import {download} from './download'
 
 const done = chat => ['closed','resolved'].includes(chat?.status)
@@ -44,6 +45,8 @@ export default function App() {
   const manager = me?.role === 'manager'
   const key = id || (direct ? 'direct':'new')
   const text = drafts[key] || ''
+  const [lookup,searchChat]=useState({id:null,q:''})
+  const within=lookup.id===id?lookup.q:''
   const messages = chat?.messages || []
   const last = messages.at(-1)
   const human = chat ? !chat.ai : direct
@@ -253,6 +256,10 @@ export default function App() {
           {!closed && <option value="closed">Закрыть</option>}
         </select>}
       </header>
+      {chat&&<details className="lookup" key={id}><summary>Поиск в чате · №{id}</summary>
+        <input aria-label="Поиск в загруженных сообщениях" placeholder="Поиск в загруженных сообщениях" value={within} onChange={e=>searchChat({id,q:e.target.value})}/>
+        {within&&<small>Найдено: {messages.filter(x=>x.text.toLowerCase().includes(within.toLowerCase())).length}</small>}
+      </details>}
       {(error || offline) && <div className="notice" role="alert">{error || 'Нет связи. Пробуем снова…'}<button onClick={()=>{warn('');refreshNow()}}>Повторить загрузку</button></div>}
       {(id && !chat) ? <div className="middle">Загрузка чата…</div> : manager&&!id ?
         <div className="middle"><Icon name="chat" size={36}/><h2>Обращения клиентов</h2>
@@ -281,6 +288,7 @@ export default function App() {
             {chat.more && <button className="text" disabled={busy} onClick={older}>Загрузить предыдущие</button>}
             {!chat.more && chat.description && chat.description!==messages[0]?.text && <div className="original"><b>{chat.title}</b><p>{chat.description}</p></div>}
             {messages.map((m,i)=>{
+              if(within&&!m.text.toLowerCase().includes(within.toLowerCase()))return null
               const mine=m.role===(manager?'manager':'user')
               return <div key={m.id}>
                 {(!i||day(messages[i-1].at)!==day(m.at))&&<div className="stamp">{day(m.at)}</div>}
@@ -289,7 +297,7 @@ export default function App() {
                     {!mine&&<i>{m.role==='ai'?<Bot/>:<Icon name={m.role==='manager'?'agent':'user'} size={17}/>}</i>}
                     <div className="bubble">
                       {!mine&&<b>{m.role==='ai'?'ИИ-помощник':m.role==='manager'?'Менеджер':chat.owner}</b>}
-                      <div>{m.text}</div>
+                      <div>{m.text}</div><Feedback id={id} m={m} refresh={refreshNow} warn={warn}/>
                       {m.file&&<button className="text" onClick={()=>download(id,m.id).catch(e=>warn(e.message))}>Скачать · {m.file}</button>}
                       <time>{time(m.at)}</time>
                     </div>

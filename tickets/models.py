@@ -27,6 +27,7 @@ class Ticket(models.Model):
 
 
 class Comment(models.Model):
+    reactions = models.JSONField(default=dict, blank=True)
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='comments')
     author = models.ForeignKey(
     'users.User',
@@ -81,6 +82,7 @@ class Attachment(models.Model):
 
 
 class Policy(models.Model):
+    prompt = models.TextField(blank=True, default='')
     chief = models.OneToOneField('users.User',null=True,blank=True,on_delete=models.SET_NULL,
                                  limit_choices_to={'role':'manager','operator__isnull':True})
     enabled = models.BooleanField(default=True)
