@@ -4,6 +4,8 @@ import {Icon, Bot} from './Visual'
 import Auth from './Auth'
 import Knowledge from './Knowledge'
 import './App.css'
+import Manager from './Manager'
+import {download} from './download'
 
 const done = chat => ['closed','resolved'].includes(chat?.status)
 const time = at => new Date(at).toLocaleTimeString('ru', {hour:'2-digit',minute:'2-digit'})
@@ -68,7 +70,7 @@ export default function App() {
   },[me,refresh])
 
   useEffect(()=>{
-    if(!me) return
+    if(!me || manager) return
     let alive=true, timer
     async function poll() {
       try {
@@ -85,7 +87,7 @@ export default function App() {
   },[me,manager,page,mode,query,refresh])
 
   useEffect(()=>{
-    if(!id || !me) return
+    if(!id || !me || manager) return
     let alive=true,timer
     async function poll() {
       try {
@@ -105,7 +107,7 @@ export default function App() {
     }
     poll()
     return ()=>{alive=false;clearTimeout(timer)}
-  },[id,me,refresh])
+  },[id,me,manager,refresh])
 
   const streamVisible = Boolean(me && (id ? chat : !manager))
   useLayoutEffect(()=>{
@@ -190,6 +192,8 @@ export default function App() {
       <button className="text" onClick={()=>{warn('');refreshNow()}}>Повторить</button>
       <button className="text" onClick={leave}>Выйти</button></> : 'Открываем аккаунт…'}
   </section></div>
+
+  if(manager) return <Manager me={me}/>
 
   const agentButton = <button className="outline" disabled={busy} onClick={()=>route('manager')}><Icon name="agent"/>Связаться с менеджером</button>
   const newButton = <button className="primary" disabled={busy} onClick={()=>select()}><Icon name="plus"/>Новый чат</button>
@@ -280,7 +284,9 @@ export default function App() {
                     {!mine&&<i>{m.role==='ai'?<Bot/>:<Icon name={m.role==='manager'?'agent':'user'} size={17}/>}</i>}
                     <div className="bubble">
                       {!mine&&<b>{m.role==='ai'?'ИИ-помощник':m.role==='manager'?'Менеджер':chat.owner}</b>}
-                      <div>{m.text}</div><time>{time(m.at)}</time>
+                      <div>{m.text}</div>
+                      {m.file&&<button className="text" onClick={()=>download(id,m.id).catch(e=>warn(e.message))}>Скачать · {m.file}</button>}
+                      <time>{time(m.at)}</time>
                     </div>
                   </article>}
               </div>

@@ -15,8 +15,12 @@ from rest_framework.routers import SimpleRouter
 from .knowledge import ArticleViewSet, ready
 
 from .chats import ChatViewSet
+from .desk import DeskViewSet, Templates, Categories
 
 router = SimpleRouter()
 router.register('chats', ChatViewSet, basename='chat')
 router.register('knowledge', ArticleViewSet, basename='knowledge')
+router.register('desk', DeskViewSet, basename='desk')
+router.register('reply-templates', Templates, basename='reply-templates')
+router.register('manage-categories', Categories, basename='manage-categories')
 urlpatterns += [path('ready/', ready), *router.urls]

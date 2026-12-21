@@ -9,7 +9,7 @@ from rest_framework.filters import SearchFilter
 from rest_framework.permissions import BasePermission
 
 from users.models import ManagerCode
-from .models import Article
+from .models import Article, DeskCase, Presence, ReplyTemplate, TeamEntry, Attachment
 
 
 class ManagerOnly(BasePermission):
@@ -39,7 +39,8 @@ class ArticleViewSet(viewsets.ModelViewSet):
 @never_cache
 def ready(request):
     try:
-        Article.objects.exists()
+        for table in (Article, DeskCase, Presence, ReplyTemplate, TeamEntry, Attachment):
+            table.objects.exists()
         ManagerCode.objects.exists()
     except DatabaseError:
         return JsonResponse({'ready': False}, status=503)

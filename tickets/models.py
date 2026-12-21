@@ -36,6 +36,7 @@ class Comment(models.Model):
 )
     text = models.TextField()
     is_ai = models.BooleanField(default=False)
+    read_by_user_at = models.DateTimeField(null=True, blank=True)
     read_by_manager_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -45,3 +46,35 @@ class Article(models.Model):
     body = models.TextField(max_length=30000)
     published = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class DeskCase(models.Model):
+    ticket = models.OneToOneField(Ticket, on_delete=models.CASCADE, related_name='desk')
+    assignee = models.ForeignKey('users.User', null=True, blank=True, on_delete=models.SET_NULL, related_name='cases')
+    tags = models.JSONField(default=list)
+    solved_at = models.DateTimeField(null=True, blank=True)
+
+
+class TeamEntry(models.Model):
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='team_entries')
+    author = models.ForeignKey('users.User', null=True, on_delete=models.SET_NULL)
+    text = models.TextField(max_length=2000)
+    task = models.BooleanField(default=False)
+    done = models.BooleanField(default=False)
+    created = models.DateTimeField(auto_now_add=True)
+
+
+class ReplyTemplate(models.Model):
+    title = models.CharField(max_length=100, unique=True)
+    body = models.TextField(max_length=3000)
+
+
+class Presence(models.Model):
+    user = models.OneToOneField('users.User', on_delete=models.CASCADE, related_name='presence')
+    seen = models.DateTimeField()
+
+
+class Attachment(models.Model):
+    comment = models.OneToOneField(Comment, on_delete=models.CASCADE, related_name='attachment')
+    filename = models.CharField(max_length=180)
+    content = models.BinaryField()

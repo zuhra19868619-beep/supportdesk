@@ -1,5 +1,7 @@
 """Chat-first interface over existing tickets; no parallel conversation store."""
 import logging
+import base64
+import binascii
 import threading
 
 from django.db import transaction, close_old_connections
@@ -15,7 +17,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from .ai_service import generate_ai_response, NO_ANSWER
-from .models import Category, Ticket, Comment
+from .models import Category, Ticket, Comment, DeskCase, Attachment
+from .desk import heartbeat, agent_details
 
 logger = logging.getLogger(__name__)
 FINAL = ('closed', 'resolved')
@@ -47,7 +50,10 @@ def summary(ticket):
 def message(item):
     role = ('ai' if item.is_ai else 'system' if item.author_id is None
             else 'manager' if item.author.role == 'manager' else 'user')
-    return dict(id=item.pk, role=role, text=item.text, at=item.created_at)
+    filename = getattr(item, 'filename', None)
+    return dict(id=item.pk, role=role, text=item.text, at=item.created_at, file=filename,
+                read=bool(item.read_by_user_at if role == 'manager' else item.read_by_manager_at),
+                sender=item.author.username if role=='manager' else None)
 
 
 def reply(ticket_id, question_id, text):
@@ -81,11 +87,29 @@ def schedule(item):
         item.ticket.comments.create(is_ai=True, text=NO_ANSWER)
 
 
-def post(ticket, user, text):
+def post(ticket, user, text, upload=None):
     if user.role == 'manager':
         ticket.ai_enabled = False
         ticket.status = 'in_progress'
+        case, _ = DeskCase.objects.get_or_create(ticket=ticket)
+        if not case.assignee_id:
+            case.assignee = user
+            case.save(update_fields=['assignee'])
     item = ticket.comments.create(author=user, text=text)
+    if upload:
+        if user.role != 'manager':
+            raise PermissionDenied()
+        if not isinstance(upload, dict):
+            raise ValidationError({'detail':'Некорректное вложение'})
+        name = serializers.RegexField(r'^[\w. ()-]{1,160}\.(?:pdf|png|jpg|jpeg|txt)$').run_validation(upload.get('name'))
+        try:
+            body = base64.b64decode(upload.get('data'), validate=True)
+        except (binascii.Error, ValueError, TypeError):
+            raise ValidationError({'detail':'Ошибка чтения файла'})
+        if not body or len(body)>1500000:
+            raise ValidationError({'detail':'Размер вложения — до 1,5 МБ.'})
+        Attachment.objects.create(comment=item,filename=name,content=body)
+        item.filename = name
     ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
     if ticket.ai_enabled:
         transaction.on_commit(lambda: schedule(item))
@@ -105,6 +129,7 @@ class ChatViewSet(viewsets.GenericViewSet):
         return chats
 
     def list(self, request):
+        heartbeat(request.user)
         latest = Comment.objects.filter(ticket_id=OuterRef('pk')).order_by('-pk')
         chats = self.get_queryset().select_related('author').annotate(
             last=Subquery(latest.values('text')[:1]),
@@ -134,7 +159,7 @@ class ChatViewSet(viewsets.GenericViewSet):
 
     def retrieve(self, request, pk=None):
         ticket = self.get_object()
-        rows = ticket.comments.select_related('author')
+        rows = ticket.comments.select_related('author').annotate(filename=F('attachment__filename'))
         before = request.query_params.get('before')
         if before:
             rows = rows.filter(pk__lt=serializers.IntegerField(min_value=1).run_validation(before))
@@ -142,8 +167,20 @@ class ChatViewSet(viewsets.GenericViewSet):
         if request.user.role == 'manager' and batch:
             ticket.comments.filter(pk__in=[c.pk for c in batch[:60]], author=ticket.author,
                                    read_by_manager_at__isnull=True).update(read_by_manager_at=timezone.now())
-        return Response(dict(**summary(ticket), description=ticket.description,
+        elif batch:
+            ticket.comments.filter(pk__in=[c.pk for c in batch[:60]],author__role='manager',
+                                   read_by_user_at__isnull=True).update(read_by_user_at=timezone.now())
+        private = agent_details(ticket) if request.user.role == 'manager' else {}
+        return Response(dict(**summary(ticket), **private, description=ticket.description,
                              messages=[message(c) for c in reversed(batch[:60])], more=len(batch) > 60))
+
+    @action(detail=True, methods=['get'])
+    def download(self, request, pk=None):
+        ticket = self.get_object()
+        cid = serializers.IntegerField(min_value=1).run_validation(request.query_params.get('comment'))
+        file = get_object_or_404(Attachment, comment__ticket=ticket, comment_id=cid)
+        return Response({'name':file.filename,'data':base64.b64encode(file.content).decode('ascii')},
+                        headers={'Cache-Control':'no-store'})
 
     @transaction.atomic
     def create(self, request):
@@ -168,7 +205,7 @@ class ChatViewSet(viewsets.GenericViewSet):
             raise ValidationError({'detail': 'Чат завершён. Начните новый чат.'})
         form = NewMessage(data=request.data)
         form.is_valid(raise_exception=True)
-        return Response(post(ticket, request.user, form.validated_data['text']), status=201)
+        return Response(post(ticket, request.user, form.validated_data['text'], request.data.get('file')), status=201)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
@@ -185,6 +222,7 @@ class ChatViewSet(viewsets.GenericViewSet):
             ticket.status = 'in_progress' if manager else 'new'
             note = 'Менеджер подключился к чату' if manager else 'Обращение передано менеджеру'
         elif mode == 'ai':
+            DeskCase.objects.filter(ticket=ticket).update(assignee=None,solved_at=None)
             ticket.ai_enabled = True
             ticket.status = 'new'
             note = 'К чату подключён ИИ-помощник'
