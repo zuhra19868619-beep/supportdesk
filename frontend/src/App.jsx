@@ -99,18 +99,20 @@ useEffect(() => {
       })
     }
 
-    let currentAccess = localStorage.getItem('access') || access
+    const publicAuth = url === '/register/' || url === '/token/'
+    const currentAccess = publicAuth ? null : localStorage.getItem('access')
 
     let response = await makeRequest(currentAccess)
 
     if (
       response.status === 401 &&
       url !== '/token/refresh/' &&
-      url !== '/token/'
+      !publicAuth
     ) {
       const refresh = localStorage.getItem('refresh')
 
       if (!refresh) {
+        logout()
         throw new Error('Сессия истекла. Войдите снова.')
       }
 
@@ -125,9 +127,7 @@ useEffect(() => {
       const refreshData = await refreshResponse.json().catch(() => ({}))
 
       if (!refreshResponse.ok) {
-        localStorage.removeItem('access')
-        localStorage.removeItem('refresh')
-        setAccess('')
+        logout()
         throw new Error('Сессия истекла. Войдите снова.')
       }
 
@@ -167,16 +167,6 @@ useEffect(() => {
     }
   }
 
-useEffect(() => {
-    loadTickets()
-
-    const timer = setInterval(() => {
-        loadTickets()
-    }, 3000)
-
-    return () => clearInterval(timer)
-}, [])
-
   async function loadCategories() {
   try {
     const data = await request('/categories/')
@@ -198,54 +188,57 @@ useEffect(() => {
 }
 
   useEffect(() => {
-    if (access) {
-      loadTickets()
-      loadCategories()
-    }
+    if (!access) return
+
+    loadTickets()
+    loadCategories()
+    const timer = setInterval(loadTickets, 3000)
+    return () => clearInterval(timer)
   }, [access])
 
   // AUTHORIZATION
 
   async function handleAuth(event) {
     event.preventDefault()
-
-    console.log('SEND COMMENT FIRED')
-    console.log('Ticket:', selectedTicket?.id)
-    console.log('Text:', commentText)
+    if (loading) return
 
     setError('')
     setMessage('')
     setLoading(true)
+    let registered = false
 
     try {
+      let login = username.trim()
       if (authMode === 'register') {
-        await request('/register/', {
+        const account = await request('/register/', {
           method: 'POST',
-          body: JSON.stringify({
-            username,
-            email,
-            password,
-          }),
+          body: JSON.stringify({ username: login, email, password }),
         })
-
-        setAuthMode('login')
-        setMessage('Аккаунт создан. Теперь войдите.')
-      } else {
-        const data = await request('/token/', {
-          method: 'POST',
-          body: JSON.stringify({
-            username,
-            password,
-          }),
-        })
-
-        localStorage.setItem('access', data.access)
-        localStorage.setItem('refresh', data.refresh)
-
-        setAccess(data.access)
+        registered = true
+        login = account.username || login
+        setUsername(login)
       }
+
+      const data = await request('/token/', {
+        method: 'POST',
+        body: JSON.stringify({ username: login, password }),
+      })
+      if (!data.access || !data.refresh) {
+        throw new Error('Не удалось начать сессию.')
+      }
+
+      localStorage.setItem('refresh', data.refresh)
+      localStorage.setItem('access', data.access)
+      setPassword('')
+      setMode(data.role === 'manager' ? 'manager' : 'user')
+      setAccess(data.access)
     } catch (err) {
-      setError(err.message)
+      if (registered) {
+        setAuthMode('login')
+        setError('Аккаунт создан, но автоматический вход не удался. Повторите вход.')
+      } else {
+        setError(err.message)
+      }
     } finally {
       setLoading(false)
     }
@@ -359,7 +352,7 @@ useEffect(() => {
         
 
   useEffect(() => {
-    if (!selectedTicket) return
+    if (!access || !selectedTicket) return
 
     const timer = setInterval(() => {
       loadComments(selectedTicket, true)
@@ -468,6 +461,9 @@ async function closeTicket() {
     
 
     setAccess('')
+    setAuthMode('login')
+    setMessage('')
+    setError('')
     setTickets([])
     setUsername('')
     setMode('user')
