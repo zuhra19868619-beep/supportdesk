@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
+import {BookOpen, Plus, Sparkles} from 'lucide-react'
 import './knowledge.css'
 
 const empty = { title: '', body: '', published: false }
 
-export default function Knowledge({ request }) {
+export default function Knowledge({ request, trigger }) {
   const modal = useRef(null)
   const version = useRef(0)
   const [list, setList] = useState({ results: [], count: 0 })
@@ -14,6 +15,7 @@ export default function Knowledge({ request }) {
   const [busy, setBusy] = useState(false)
   const [question, setQuestion] = useState('')
   const [matches, setMatches] = useState(null)
+  const [generated, propose] = useState('')
   const [dirty, setDirty] = useState(false)
   const dialogTitle = article ? (article.id ? 'Изменить статью' : 'Новая статья') : 'База знаний'
 
@@ -36,6 +38,7 @@ export default function Knowledge({ request }) {
   }
 
   function edit(item) {
+    propose('')
     setArticle(item)
     setDirty(false)
     setNotice('')
@@ -44,7 +47,7 @@ export default function Knowledge({ request }) {
 
   function back() {
     if (busy || (dirty && !window.confirm('Закрыть без сохранения?'))) return
-    if (article) edit(null)
+    if (article) { edit(null); load(page) }
     else modal.current.close()
   }
 
@@ -86,18 +89,54 @@ export default function Knowledge({ request }) {
   }
 
   function change(fields) {
+    propose('')
     setArticle({ ...article, ...fields })
     setDirty(true)
   }
 
+  function launch(newArticle) {
+    edit(newArticle ? empty : null)
+    setSearch('')
+    setPage(1)
+    setQuestion('')
+    modal.current.showModal()
+    if (!newArticle) load(1, '')
+  }
+
+  async function example(){
+    setBusy(true)
+    setNotice('Готовлю пример…')
+    try {
+      const data=await request('/desk/write/',{method:'POST',body:JSON.stringify({kind:'example',text:'Вход в аккаунт'})})
+      edit({...empty,title:'Как войти в аккаунт',body:data.text})
+      setDirty(true)
+      setNotice('Учебный пример. Проверьте факты перед публикацией.')
+    }catch(e){setNotice(e.message)}finally{setBusy(false)}
+  }
+
+  async function generate() {
+    const text = article.body.trim()
+    if (text.length < 3 || text.length > 6000) {
+      setNotice('Введите проверенные факты для статьи: от 3 до 6000 символов.')
+      return
+    }
+    setNotice('Готовлю текст…')
+    setBusy(true)
+    try {
+      const data = await request('/desk/write/', {
+        method: 'POST', body: JSON.stringify({kind:'article',text}),
+      })
+      propose(data.text)
+      setNotice('Сравните вариант ИИ с исходными фактами. Статья ещё не сохранена.')
+    } catch (err) { setNotice(err.message) }
+    finally { setBusy(false) }
+  }
+
   return <>
-    <button className="kb-open" onClick={() => {
-      edit(null)
-      setSearch('')
-      setQuestion('')
-      modal.current.showModal()
-      load(1, '')
-    }}>База знаний</button>
+    <div className="kb-shortcuts">
+      <button className="kb-open" ref={trigger} onClick={()=>launch(false)}><BookOpen/>База знаний</button>
+      <button className="kb-add" aria-label="Новая статья" title="Новая статья" onClick={()=>launch(true)}><Plus/>Статья</button>
+    </div>
     <dialog ref={modal} className="kb" aria-labelledby="kb-title"
       onCancel={e => { e.preventDefault(); back() }}>
       <header>
@@ -111,10 +150,17 @@ export default function Knowledge({ request }) {
             onChange={e => change({ title: e.target.value })}/>
         </label>
         <label>Текст статьи
-          <textarea required rows={10} maxLength={30000} value={article.body}
+          <textarea readOnly={busy} required rows={7} maxLength={30000} value={article.body}
             placeholder="Опишите правила и шаги. Разделяйте темы пустой строкой."
             onChange={e => change({ body: e.target.value })}/>
         </label>
+        <button className="kb-create" type="button" disabled={busy} onClick={generate}><Sparkles size={16}/>Составить статью по тезисам</button>
+        <small className="kb-hint">По нажатию текст отправится модели Cloudflare. Не вводите личные данные.</small>
+        {generated && <section className="kb-suggestion">
+          <b>Вариант ИИ</b><p>{generated}</p>
+          <button type="button" onClick={()=>change({body:generated})}>Использовать</button>
+          <button type="button" onClick={()=>propose('')}>Оставить мой текст</button>
+        </section>}
         <label className="kb-line"><input type="checkbox" checked={article.published}
           onChange={e => change({ published: e.target.checked })}/>Опубликовать для ИИ</label>
         <p>Фрагменты опубликованных статей могут передаваться модели Cloudflare и попадать в ответы клиентам. Не добавляйте секреты и персональные данные.</p>
@@ -140,10 +186,11 @@ export default function Knowledge({ request }) {
         </form>
         <div className="kb-line"><b>Статьи · {list.count}</b>
           <button className="primary" disabled={busy} onClick={() => edit(empty)}>+ Новая статья</button>
+          <button className="kb-create" type="button" disabled={busy} onClick={example}><Sparkles size={15}/>Сгенерировать пример</button>
         </div>
         {busy ? <p>Загрузка…</p> : list.results.map(item =>
           <button key={item.id} className="kb-row" onClick={() => edit(item)}>
-            <span>{item.title}</span><small>{item.published ? 'Для ИИ' : 'Черновик'}</small>
+            <span>{item.title}</span><small>Изменить · {item.published ? 'Для ИИ' : 'Черновик'}</small>
           </button>)}
         {(list.previous || list.next) && <div className="kb-line">
           <button disabled={!list.previous || busy} onClick={() => load(page - 1)}>← Назад</button>

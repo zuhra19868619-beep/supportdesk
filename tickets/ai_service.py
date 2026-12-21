@@ -4,7 +4,7 @@ import os
 
 import requests
 
-from .retrieval import retrieve
+from .retrieval import retrieve, terms
 
 logger = logging.getLogger(__name__)
 NO_ANSWER = 'В базе знаний нет точного ответа. Уточните вопрос или обратитесь к менеджеру.'
@@ -54,6 +54,9 @@ def generate_ai_response(conversation):
                 return NO_ANSWER
             return f"{answer}\n\nИсточник: {source['title']}"
         except (requests.RequestException, ValueError, KeyError, TypeError, IndexError, AttributeError):
-            logger.warning('Model unavailable or invalid output; using a knowledge excerpt')
+            logger.warning('Model unavailable or invalid output; checking excerpt coverage')
     best = passages[0]
+    # Do not answer a specific question with an unrelated keyword match.
+    if not terms(question).issubset(terms(best['title'] + ' ' + best['text'])):
+        return NO_ANSWER
     return f"Из базы знаний «{best['title']}»:\n{best['text']}"

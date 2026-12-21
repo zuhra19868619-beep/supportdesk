@@ -13,8 +13,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
-from .ai_service import generate_ai_response
+from .ai_service import generate_ai_response, NO_ANSWER
+from .writing import compose
 from .knowledge import ManagerOnly
+from .team import visible, require_owner, chief, policy, ChiefOnly
+from rest_framework.exceptions import PermissionDenied
 from .models import Ticket, Comment, Category, DeskCase, ReplyTemplate, TeamEntry, Presence
 
 User = get_user_model()
@@ -81,13 +84,17 @@ class DeskViewSet(viewsets.GenericViewSet):
     permission_classes = [ManagerOnly]
     queryset = Ticket.objects.all()
 
+    def get_queryset(self):
+        return visible(self.request.user)
+
     def list(self, request):
         heartbeat(request.user)
         params = request.query_params
         latest = Comment.objects.filter(ticket_id=OuterRef('pk')).order_by('-pk')
         unread = Comment.objects.filter(ticket_id=OuterRef('pk'), read_by_manager_at=None,
                                         author_id=OuterRef('author_id'))
-        base = Ticket.objects.annotate(unread=Exists(unread))
+        available=visible(request.user,queue=True)
+        base = available.annotate(unread=Exists(unread))
         if params.get('mine') == '1':
             base = base.filter(desk__assignee=request.user)
         if params.get('unread') == '1':
@@ -115,37 +122,60 @@ class DeskViewSet(viewsets.GenericViewSet):
         order = 'at' if params.get('old') == '1' else '-at'
         page = self.paginate_queryset(rows.order_by(order, '-pk'))
         result = self.get_paginated_response([
-            dict(id=t.pk, status=t.status, category=t.category.name, at=t.at,
+            dict(id=t.pk, assigned=getattr(getattr(t,'desk',None),'assignee_id',None), status=t.status, category=t.category.name, at=t.at,
                  name=t.author.get_full_name() or t.author.username, ai=t.ai_enabled,
                  last=(t.last or t.description)[:160], unread=t.unread) for t in page])
-        result.data.update(counts=counts, unread=Ticket.objects.annotate(flag=Exists(unread)).filter(flag=True).count(),
+        result.data.update(counts=counts, unread=available.annotate(flag=Exists(unread)).filter(flag=True).count(),
                            mine=Ticket.objects.filter(desk__assignee=request.user).count())
         return result
 
     @action(detail=False)
     def overview(self, request):
-        team = staff().select_related('presence').annotate(
+        leader=chief(request.user)
+        agents=staff() if leader else staff().filter(pk=request.user.pk)
+        team = agents.select_related('presence').annotate(
             load=Count('cases', filter=~Q(cases__ticket__status__in=FINAL)))
         categories = Category.objects.annotate(total=Count('ticket')).order_by('name')
         return Response(dict(
-            stats=stats(), team=[dict(id=u.pk, name=u.get_full_name() or u.username,
+            enabled=policy().enabled, stats=stats() if leader else None, team=[dict(id=u.pk, name=u.get_full_name() or u.username,
                                      online=online(u), load=u.load) for u in team],
             categories=list(categories.values('id','name','total')),
             templates=list(ReplyTemplate.objects.order_by('title').values()),
-            tasks=list(TeamEntry.objects.filter(task=True, done=False).order_by('-pk').values(
+            tasks=list(TeamEntry.objects.filter(ticket__in=visible(request.user),task=True,done=False).order_by('-pk').values(
                 'id','ticket_id','text','author__username'))))
 
     @action(detail=True, methods=['post'], throttle_classes=[DraftLimit])
     def draft(self, request, pk=None):
         ticket = self.get_object()
-        last = ticket.comments.filter(author=ticket.author).order_by('-pk').first()
+        questions = ticket.comments.filter(author=ticket.author)
+        cid = request.data.get('comment')
+        if cid is not None:
+            last = get_object_or_404(questions, pk=serializers.IntegerField(min_value=1).run_validation(cid))
+        else:
+            last = questions.order_by('-pk').first()
         question = last.text if last else ticket.description
-        return Response({'text':generate_ai_response([{'role':'user','content':question}])})
+        if request.data.get('mode') in ('task','note'):
+            return Response({'text': compose(request.data['mode'], question)})
+        text = generate_ai_response([{'role':'user','content':question}])
+        grounded = bool(text and text.strip() and text.strip() != NO_ANSWER)
+        if not grounded:
+            text = ('Спасибо за вопрос! Мне нужно уточнить детали, чтобы дать вам точный ответ. '
+                    'Вернусь с информацией в этом чате.')
+        return Response({'text':text, 'grounded':grounded})
+
+    @action(detail=False, methods=['post'], throttle_classes=[DraftLimit])
+    def write(self, request):
+        kind = serializers.ChoiceField(choices=['article','template','rewrite','sample','example']).run_validation(request.data.get('kind'))
+        text = serializers.CharField(min_length=3, max_length=6000).run_validation(request.data.get('text'))
+        return Response({'text':compose(kind, text)})
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def change(self, request, pk=None):
         ticket = get_object_or_404(Ticket.objects.select_for_update(), pk=pk)
+        require_owner(request.user,ticket)
+        if request.data.get('field')=='assigned' and not chief(request.user):
+            raise PermissionDenied()
         case, _ = DeskCase.objects.get_or_create(ticket=ticket)
         data = request.data
         field = data.get('field')
@@ -193,7 +223,7 @@ class TemplateSerializer(serializers.ModelSerializer):
 
 
 class Templates(viewsets.ModelViewSet):
-    permission_classes = [ManagerOnly]
+    permission_classes = [ChiefOnly]
     queryset = ReplyTemplate.objects.all()
     serializer_class = TemplateSerializer
 
@@ -213,7 +243,7 @@ class CategoryEdit(serializers.ModelSerializer):
 
 
 class Categories(viewsets.ModelViewSet):
-    permission_classes = [ManagerOnly]
+    permission_classes = [ChiefOnly]
     queryset = Category.objects.all()
     serializer_class = CategoryEdit
 

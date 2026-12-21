@@ -7,44 +7,9 @@ from .serializers import CategorySerializer, TicketSerializer, CommentSerializer
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.permissions import IsAuthenticated
 from django.utils import timezone
-from django.contrib.auth import get_user_model
-from .ai_service import generate_ai_response
-import threading
-from django.db import close_old_connections
-import logging
-
-
-
-
-logger = logging.getLogger(__name__)
-
-
-
-def generate_ai_reply_background(ticket_id, conversation):
-    close_old_connections()
-
-    try:
-        answer = generate_ai_response(conversation)
-
-        if answer and answer.strip():
-            ticket = Ticket.objects.filter(id=ticket_id, ai_enabled=True).exclude(status='closed').first()
-            if not ticket:
-                return
-
-            Comment.objects.create(
-                ticket=ticket,
-                author=None,
-                text=answer,
-                is_ai=True
-            )
-
-    except Exception:
-        logger.exception("AI response generation failed")
-
-    finally:
-        close_old_connections()
-
-
+from django.db import transaction
+from .chats import schedule
+from .team import CustomerOrChief, policy
 
 
 class CategoryListView(generics.ListAPIView):
@@ -55,7 +20,7 @@ class CategoryListView(generics.ListAPIView):
 
 class TicketListCreateView(generics.ListCreateAPIView):
     serializer_class = TicketSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CustomerOrChief]
 
     def get_queryset(self):
         if self.request.user.role == 'manager':
@@ -68,13 +33,13 @@ class TicketListCreateView(generics.ListCreateAPIView):
     ordering_fields = ['created_at']
 
     def perform_create(self, serializer):
-        serializer.save(author=self.request.user)
+        serializer.save(author=self.request.user, ai_enabled=policy().enabled and self.request.user.role=="user")
 
        
 
 
 class TicketDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CustomerOrChief]
     serializer_class = TicketSerializer
 
     def get_queryset(self):
@@ -99,7 +64,7 @@ class TicketDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 class CommentListCreateView(generics.ListCreateAPIView):
     serializer_class = CommentSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CustomerOrChief]
 
     def get_queryset(self):
         ticket_id = self.kwargs['ticket_id']
@@ -140,9 +105,4 @@ class CommentListCreateView(generics.ListCreateAPIView):
 
         # ИИ отвечает только на сообщения пользователя
         if ticket.ai_enabled and self.request.user.role == 'user':
-            conversation = [{'role': 'user', 'content': serializer.instance.text}]
-            threading.Thread(
-                target=generate_ai_reply_background,
-                args=(ticket.id, conversation),
-                daemon=True
-            ).start()
+            transaction.on_commit(lambda: schedule(serializer.instance))

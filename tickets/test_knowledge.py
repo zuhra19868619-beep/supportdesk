@@ -98,8 +98,8 @@ class KnowledgeTests(APITestCase):
         self.assertIn('Срок возврата 14 дней.', generate_ai_response(question))
 
     @patch.dict('os.environ', CLOUDFLARE_API_TOKEN='')
-    @patch('tickets.views.close_old_connections')
-    @patch('tickets.views.threading.Thread')
+    @patch('tickets.chats.close_old_connections')
+    @patch('tickets.chats.threading.Thread')
     def test_ticket_flow(self, thread, _close):
         from tickets.models import Ticket, Category
         customer = User.objects.create_user(username='client')
@@ -108,12 +108,14 @@ class KnowledgeTests(APITestCase):
                                        title='Доставка', description='Срок', ai_enabled=True)
         Article.objects.create(title='Срок доставки', body='Доставка за два дня.', published=True)
         endpoint = f'tickets/{ticket.pk}/comments'
-        self.post(endpoint, {'text': 'Какой срок доставки?'}, 201)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.post(endpoint, {'text': 'Какой срок доставки?'}, 201)
         kwargs = thread.call_args.kwargs
         kwargs['target'](*kwargs['args'])
         self.assertIn('два дня', ticket.comments.get(is_ai=True).text)
         ticket.ai_enabled = False
         ticket.save()
         thread.reset_mock()
-        self.post(endpoint, {'text': 'Срок доставки?'}, 201)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.post(endpoint, {'text': 'Срок доставки?'}, 201)
         thread.assert_not_called()

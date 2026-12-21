@@ -78,3 +78,13 @@ class Attachment(models.Model):
     comment = models.OneToOneField(Comment, on_delete=models.CASCADE, related_name='attachment')
     filename = models.CharField(max_length=180)
     content = models.BinaryField()
+
+
+class Policy(models.Model):
+    chief = models.OneToOneField('users.User',null=True,blank=True,on_delete=models.SET_NULL,
+                                 limit_choices_to={'role':'manager','operator__isnull':True})
+    enabled = models.BooleanField(default=True)
+
+
+class Operator(models.Model):
+    user = models.OneToOneField('users.User', on_delete=models.CASCADE)

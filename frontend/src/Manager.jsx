@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useRef, useState} from 'react'
 import {
   Search, Bell, ChevronDown, MessageSquare, Inbox, Users, Layers, Copy, BookOpen, ChartColumn,
   Sparkles, Play, Check, Clock, SlidersHorizontal, ArrowDownUp, Info, Ellipsis, Send, Smile,
@@ -12,7 +12,7 @@ import Knowledge from './Knowledge'
 import './Manager.css'
 
 const states={new:'Новая',in_progress:'В работе',resolved:'Решено',closed:'Закрыто'}
-const sections={team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
+const sections={create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
 const initial={mine:0,unread:0,status:'',category:'',agent:'',q:'',old:0,page:1}
 const day=v=>new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'})
 const time=v=>new Date(v).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
@@ -54,7 +54,7 @@ function useData(url,revision,delay,onError){
       try{
         const data=await api(url)
         if(live)set({url,data})
-      }catch(err){if(live)onError(err.message)}
+      }catch(err){if(live)onError(err.message,err.status)}
       finally{if(live)timer=setTimeout(fetchData,document.hidden?30000:delay)}
     }
     fetchData()
@@ -68,7 +68,7 @@ export default function Manager({me}){
   const [query,search]=useState('')
   const [rev,refresh]=useState(0)
   const [error,warn]=useState('')
-  const [selected,pick]=useState(remembered)
+  const [selected,pick]=useState(()=>me.chief?remembered():0)
   const [panel,open]=useState('')
   const [menu,drawer]=useState(false)
   const [mobile,screen]=useState('list')
@@ -81,10 +81,13 @@ export default function Manager({me}){
   const [past,prepend]=useState({})
   const [notice,tell]=useState('')
   const [now,tick]=useState(hour)
+  const library=useRef(null)
+  const [writing,working]=useState('')
   const feed=useRef(null),input=useRef(null),file=useRef(null),find=useRef(null),stick=useRef(true)
   const list=useData('/desk/?'+new URLSearchParams(filter),rev,5500,warn)
-  const overview=useData('/desk/overview/',rev,30000,warn)
-  const first = list?.results[0]?.id
+  const overview=useData('/desk/overview/',rev,12000,warn)
+  const lead=!!me.chief
+  const first = lead?list?.results[0]?.id:0
   const [compact, setCompact] = useState(()=>window.matchMedia('(max-width:760px)').matches)
   useEffect(()=>{
     const media=window.matchMedia('(max-width:760px)')
@@ -100,7 +103,12 @@ export default function Manager({me}){
   },[first,selected,compact,filter.unread])
   const id=compact && mobile==='list' ? 0 : selected
   const base='/chats/'+id+'/'
-  const chat=useData(id?base:null,rev,3000,warn)
+  const chatError=useCallback((message,status)=>{
+    if(status===404||status===403){
+      remember(0);pick(0);screen('list');refresh(v=>v+1)
+    }else warn(message)
+  },[])
+  const chat=useData(id?base:null,rev,3000,chatError)
   const {team=[],categories=[],templates=[],tasks=[],stats}=overview||{}
   const closed=['closed','resolved'].includes(chat?.status)
   const draft=drafts[id]||'', note=notes[id]||'',upload=attachments[id]
@@ -154,6 +162,31 @@ export default function Manager({me}){
       modal()
     })
   }
+  function createManager(e){
+    e.preventDefault()
+    const values=Object.fromEntries(new FormData(e.currentTarget))
+    run(async()=>{
+      await post('/team/settings/',values)
+      modal('team')
+      info('Менеджер создан. Вход по e-mail и паролю.')
+    })
+  }
+  function setAI(){
+    if(overview.enabled&&!window.confirm('Отключить автоответы во всех чатах? После включения ИИ будет отвечать в новых чатах.'))return
+    run(async()=>{await post('/team/settings/',{enabled:!overview.enabled});modal()})
+  }
+  function sample(){
+    assist('шаблон',async()=>{
+      const data=await post('/desk/write/',{kind:'sample',text:'Первое обращение клиента'})
+      choose({title:'Первый ответ',body:data.text})
+    })
+  }
+  function claim(ticket){
+    run(async()=>{
+      try{await post('/claim/'+ticket+'/',{})}catch(e){reload();throw e}
+      pick(ticket);remember(ticket);screen('chat');modal();stick.current=true
+    })
+  }
   function ai(){
     if(!chat||closed)return
     run(async()=>{await post(base+'route/',{mode:chat.ai?'manager':'ai'});modal()})
@@ -162,14 +195,46 @@ export default function Manager({me}){
     write(old=>({...old,[id]:((old[id]||'')+text).slice(0,3000)}))
     modal();screen('chat');input.current?.focus()
   }
-  function suggest(){
-    if(!draft || window.confirm('Заменить текущий черновик ответом ИИ?')){
-      run(async()=>{
-        const data=await post('/desk/'+id+'/draft/',{})
-        write(old=>({...old,[id]:data.text.slice(0,3000)}))
-        info('Проверьте черновик перед отправкой')
-      })
-    }
+  function assist(label,fn){
+    run(async()=>{
+      working(label)
+      try{await fn()}finally{working('')}
+    })
+  }
+  function suggest(comment){
+    if(!chat||closed||busy)return
+    if(draft && !window.confirm('Заменить текущий черновик ответом ИИ?'))return
+    assist('ответ',async()=>{
+      const data=await post('/desk/'+id+'/draft/',{comment})
+      write(old=>({...old,[id]:data.text.slice(0,3000)}))
+      info(data.grounded?'Проверьте черновик перед отправкой':'В базе нет точного ответа. Вставлен нейтральный шаблон.')
+      screen('chat')
+    })
+  }
+  function rewrite(){
+    assist('ответ',async()=>{
+      const data=await post('/desk/write/',{kind:'rewrite',text:draft})
+      if(window.confirm('Заменить черновик на этот вариант?\n\n'+data.text)){
+        write(old=>({...old,[id]:data.text}))
+      }
+    })
+  }
+  function teamDraft(mode,field){
+    if(mode==='note' && note && !window.confirm('Заменить текст заметки?'))return
+    assist(mode==='task'?'задачу':'заметку',async()=>{
+      const data=await post('/desk/'+id+'/draft/',{mode})
+      if(field && field.isConnected)field.value=data.text
+      if(mode==='note')annotate(old=>({...old,[id]:data.text}))
+    })
+  }
+  function templateDraft(form){
+    const field=form.elements.body
+    const text=field.value.trim()||form.elements.title.value.trim()
+    if(text.length<3){warn('Впишите тему или тезисы ответа.');return}
+    assist('шаблон',async()=>{
+      const data=await post('/desk/write/',{kind:'template',text})
+      if(field.isConnected && (!field.value || window.confirm('Применить этот вариант?\n\n'+data.text)))field.value=data.text
+    })
   }
   function send(e){
     e.preventDefault()
@@ -218,27 +283,27 @@ export default function Manager({me}){
   const nav=[['all',MessageSquare,'Обращения',stats?.counts.new],['mine',Inbox,'Мои обращения',list?.mine],['team',Users,'Команда'],['categories',Layers,'Категории'],['templates',Copy,'Шаблоны ответов'],['stats',ChartColumn,'Аналитика'],['tasks',ListChecks,'Задачи',tasks.length]]
   function focusSearch(){screen('list');drawer(false);setTimeout(()=>find.current?.focus(),50)}
 
-  return <div className={'mx view-'+mobile}>
+  return <div className={'mx view-'+mobile+(lead?'':' operator')}>
     {menu&&<button className="mx-shade" aria-label="Закрыть меню" onClick={()=>drawer(false)}/>}
     <nav className={'mx-side '+(menu?'opened':'')}>
       <div className="mx-brand"><i>S</i><div>SupportDesk<small>Центр поддержки</small></div></div>
-      {nav.map(([k,Icon,name,n])=><button key={k} className={'mx-nav '+((filter.mine?'mine':'all')===k?'active':'')}
+      {nav.filter(([k])=>lead||!['team','categories','stats'].includes(k)).map(([k,Icon,name,n])=><button key={k} className={'mx-nav '+((filter.mine?'mine':'all')===k?'active':'')}
         onClick={()=>k==='all'||k==='mine'?narrow({mine:Number(k==='mine')},true):modal(k)}>
         <Icon/>{name}{n!=null&&<em>{n}</em>}</button>)}
-      <div className="mx-library"><BookOpen/><Knowledge request={api}/></div>
-      <button className="mx-nav mx-assist" disabled={!chat||closed||busy} onClick={ai} role="switch" aria-checked={!!chat?.ai} title="Автоответы в выбранном обращении"><Sparkles/>ИИ-помощник<i/></button>
+        {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
       <div className="mx-art"/>
     </nav>
     <main className="mx-main">
       <div className="mx-banner">
         <Button icon={Menu} label="Меню чатов" onClick={()=>drawer(true)}/>
         <div className="mx-hello"><strong>{now<6?'Доброй ночи':now<12?'Доброе утро':now<18?'Добрый день':'Добрый вечер'}, {me.username} 👋</strong>
-        <small>Новых обращений: {stats?.counts.new??'…'} · В работе: {stats?.counts.in_progress??'…'}</small></div>
+        {lead?<small>Новых обращений: {stats?.counts.new??'…'} · В работе: {stats?.counts.in_progress??'…'}</small>:<small>Свободные и мои обращения</small>}</div>
+        {lead&&<Knowledge request={api} trigger={library}/>}
         <Button icon={Search} label="Поиск по обращениям" onClick={focusSearch}/>
         <button className="mx-icon" aria-label="Уведомления" title="Непрочитанные" onClick={()=>narrow({unread:filter.unread?0:1},true)}><Bell/>{!!list?.unread&&<em>{list.unread}</em>}</button>
-        <button className="mx-person" onClick={()=>modal('profile')}><Avatar name={me.username}/><span>{me.username}<small>Менеджер</small></span><ChevronDown/></button>
+        <button className="mx-person" onClick={()=>modal('profile')}><Avatar name={me.username}/><span>{me.username}<small>{lead?'Главный менеджер':'Менеджер'}</small></span><ChevronDown/></button>
       </div>
-      <Metrics stats={stats} act={k=>k==='response'?modal('stats'):narrow({status:k},true)}/>
+        {lead&&<Metrics stats={stats} act={k=>k==='response'?modal('stats'):narrow({status:k},true)}/>}
       <div className="mx-grid">
         <section className="mx-box mx-inbox">
           <div className="mx-line"><h2>{title} ({count})</h2>
@@ -251,10 +316,10 @@ export default function Manager({me}){
           {(filter.category||filter.agent||filter.unread||filter.status==='resolved'||!!filter.old)&&<button className="mx-reset" onClick={()=>narrow({},true)}>Сбросить фильтры <X/></button>}
           <div className="mx-list">
             {!list?<p>Загрузка…</p>:!list.count?<p>Нет обращений</p>:list.results.map(t=>
-              <button className={'mx-row '+(id===t.id?'chosen':'')} key={t.id} disabled={busy} onClick={()=>select(t.id)}>
+              <button className={'mx-row '+(id===t.id?'chosen':'')} key={t.id} disabled={busy} onClick={()=>!lead&&!t.assigned?claim(t.id):select(t.id)}>
                 <Avatar name={t.name}/><div><div className="mx-line"><b>{t.name}</b><time>{time(t.at)}</time></div>
                 <span>{t.last}{t.unread&&<i/>}</span>
-                <div className="mx-badges"><em className={t.status}>{states[t.status]}</em><em>{t.category}</em>{t.ai&&<Sparkles/>}</div></div>
+                <div className="mx-badges"><em className={t.status}>{states[t.status]}</em><em>{t.category}</em>{t.ai&&<Sparkles/>}</div>{!t.assigned&&!t.ai&&t.status==='new'&&<strong className="mx-take" onClick={lead?e=>{e.stopPropagation();claim(t.id)}:undefined}>Взять в работу</strong>}</div>
               </button>)}
           </div>
           {(list?.next||list?.previous)&&<div className="mx-line mx-pages">
@@ -282,16 +347,19 @@ export default function Manager({me}){
                   {m.role==='user'&&<Avatar name={chat.owner}/>}
                   <div>{m.role==='ai'&&<b>ИИ-помощник</b>}{m.role==='manager'&&m.sender!==me.username&&<b>{m.sender}</b>}
                   <span>{m.text}</span>{m.file&&<button onClick={()=>download(id,m.id).catch(e=>warn(e.message))}><Paperclip/>{m.file}</button>}
-                  <time>{time(m.at)} {m.role==='manager'&&(m.read?<CheckCheck/>:<Check/>)}</time></div>
+                  <div className="mx-msgline">
+                  {m.role==='user'&&!closed&&<button disabled={busy} onClick={()=>suggest(m.id)}><Sparkles/>ИИ-ответ</button>}
+                  <time>{time(m.at)} {m.role==='manager'&&(m.read?<CheckCheck/>:<Check/>)}</time></div></div>
                 </div>}
               </div>)}
             </div>
             <div className="mx-tools">
               <button onClick={()=>modal('templates')}><Bookmark/>Шаблоны</button>
-              <button disabled={busy||closed} onClick={suggest}><Sparkles/>ИИ-ответ</button>
+              <button disabled={busy||closed} onClick={()=>suggest()}><Sparkles/>ИИ-ответ</button>
               <button disabled={busy} onClick={()=>change('status',closed?'in_progress':'closed')}><Check/>{closed?'Открыть':'Закрыть'}</button>
-              <button disabled={busy} onClick={()=>modal('assign')}><Users/>Передать</button>
+        {lead&&<button disabled={busy} onClick={()=>modal('assign')}><Users/>Передать</button>}
             </div>
+            {draft.trim().length>=3&&!closed&&<button className="mx-rewrite" type="button" disabled={busy} title="Текст отправится модели Cloudflare" onClick={rewrite}><Sparkles/>Улучшить черновик</button>}
             {upload&&<button className="mx-reset" onClick={()=>attach(old=>({...old,[id]:null}))}>{upload.name} <X/></button>}
             {emoji&&<div className="mx-emojis">{['🙂','👍','🙏','✅','❤️','👋','😊','🙌'].map(x=><button key={x} onClick={()=>insert(x)}>{x}</button>)}</div>}
             {!closed&&<form className="mx-compose" onSubmit={send}>
@@ -313,22 +381,24 @@ export default function Manager({me}){
               <Button icon={Copy} label="Скопировать почту" disabled={!chat.email} onClick={()=>copy(chat.email)}/></div>
               <label><CircleDot/>Статус{statusPicker}</label>
               <label><Layers/>Категория<select aria-label="Категория" value={chat.category} disabled={busy} onChange={e=>change('category',e.target.value)}>{cats}</select></label>
-              <label><UserRound/>Назначено<select aria-label="Назначено" value={chat.assigned||''} disabled={busy} onChange={e=>change('assigned',e.target.value)}><option value="">Никому</option>{agents}</select></label>
+              <label><UserRound/>Назначено<select aria-label="Назначено" value={chat.assigned||''} disabled={busy||!lead} onChange={e=>change('assigned',e.target.value)}><option value="">Никому</option>{agents}</select></label>
               <label><Calendar/>Создано<span>{stamp(chat.created)}</span></label>
               <label><RefreshCw/>Обновлено<span>{stamp(chat.updated)}</span></label>
               <div className="mx-tags">{chat.tags.map(t=><button key={t} onClick={()=>change('untag',t)}>{t}<X/></button>)}</div>
               <h3><StickyNote/>Заметка для команды</h3>
-              <textarea aria-label="Внутренняя заметка" placeholder="Внутренняя заметка…" rows={2} value={note} maxLength={2000} onChange={e=>annotate({...notes,[id]:e.target.value})}/>
+              <textarea readOnly={busy} aria-label="Внутренняя заметка" placeholder="Внутренняя заметка…" rows={2} value={note} maxLength={2000} onChange={e=>annotate({...notes,[id]:e.target.value})}/>
+              <button disabled={busy} onClick={()=>teamDraft('note')}><Sparkles/>ИИ-заметка по вопросу</button>
               {note.trim()&&<button disabled={busy} onClick={()=>change('note',note)}>Сохранить заметку</button>}
               {chat.entries.map(entry=><div className="mx-note" key={entry.id}>
-                <small>{entry.author__username} · {stamp(entry.created)}</small>
+                <small>{entry.author__username||'ИИ-помощник'} · {stamp(entry.created)}</small>
                 {entry.task&&<input type="checkbox" aria-label="Задача выполнена" checked={entry.done} disabled={busy} onChange={()=>change('complete',entry.id,!entry.done)}/>}
                 {entry.done?<s>{entry.text}</s>:entry.text}</div>)}
             </>:<p>Выберите обращение</p>}
           </section>
           {chat&&<section className="mx-box mx-actions"><h3><Zap/>Быстрые действия</h3>
             <button onClick={()=>modal('task')}><ListChecks/>Создать задачу</button>
-            <button onClick={()=>modal('assign')}><UserRoundPlus/>Переназначить</button>
+        {lead&&<button onClick={()=>modal('assign')}><UserRoundPlus/>Переназначить</button>}
+        {lead&&<button onClick={()=>library.current?.click()}><BookOpen/>Открыть базу знаний</button>}
             <button onClick={()=>modal('tag')}><Tag/>Добавить тег</button>
           </section>}
         </div>
@@ -337,19 +407,28 @@ export default function Manager({me}){
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>
+        {panel==='team'&&lead&&<button onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}
+        {panel==='create'&&lead&&<form onSubmit={createManager}>
+          <label>E-mail сотрудника<input type="email" name="email" autoComplete="off" maxLength={150} required/></label>
+          <label>Пароль<input type="password" name="password" minLength={10} maxLength={128} autoComplete="new-password" placeholder="Не менее 10 символов" required/></label>
+          <small>Сотрудник сможет брать обращения, но не создавать менеджеров и не менять настройки ИИ.</small>
+          <button disabled={busy}>Создать</button>
+        </form>}
         {panel==='team'&&team.map(u=><button key={u.id} onClick={()=>narrow({agent:u.id},true)}><Avatar name={u.name}/>{u.name} · {u.online?'онлайн':'не в сети'} · активных: {u.load}</button>)}
         {panel==='tasks'&&(!tasks.length?<p>Нет открытых задач</p>:tasks.map(t=><button key={t.id} onClick={()=>{select(t.ticket_id);screen('info')}}>#{t.ticket_id} · {t.text}</button>))}
-        {panel==='profile'&&<><p>{me.username} · {me.email}</p><button onClick={leave}><LogOut/>Выйти</button></>}
+        {panel==='profile'&&<><p>{me.username} · {me.email}</p>
+          {lead&&overview&&<button disabled={busy} onClick={setAI}><Sparkles/>{overview.enabled?'Отключить':'Включить'} автоответы ИИ для пользователей</button>}<button onClick={leave}><LogOut/>Выйти</button></>}
         {panel==='more'&&chat&&<>
           <p>#{id} · {chat.title}</p>
           <button onClick={()=>copy(String(id))}><Copy/>Скопировать номер</button>
-          <button disabled={closed||busy} onClick={ai}><Sparkles/>{chat.ai?'Отключить':'Включить'} автоответы ИИ</button>
+        {lead&&<button disabled={closed||busy} onClick={ai}><Sparkles/>{chat.ai?'Отключить':'Включить'} автоответы ИИ</button>}
           <button onClick={()=>change('status','resolved')}><Check/>Отметить решённым</button>
           <button onClick={()=>modal('task')}>Создать задачу</button>
         </>}
         {panel==='assign'&&<>{team.map(u=><button key={u.id} disabled={busy} onClick={()=>change('assigned',u.id)}><Avatar name={u.name}/>{agent(u)} · активных: {u.load}</button>)}<button onClick={()=>change('assigned',null)}>Снять назначение</button></>}
         {['task','tag'].includes(panel)&&<form onSubmit={e=>{e.preventDefault();change(panel,e.target.elements.value.value)}}>
-          <input name="value" autoFocus required placeholder={panel==='task'?'Текст задачи':'Название тега'} maxLength={panel==='task'?2000:35}/>
+          <input readOnly={busy} name="value" autoFocus required placeholder={panel==='task'?'Текст задачи':'Название тега'} maxLength={panel==='task'?2000:35}/>
+          {panel==='task'&&<button type="button" disabled={busy} onClick={e=>teamDraft('task',e.currentTarget.form.elements.value)}><Sparkles/>Сформулировать задачу</button>}
           <button disabled={busy}>Добавить</button></form>}
         {panel==='filter'&&<form onSubmit={e=>{e.preventDefault();narrow(Object.fromEntries(new FormData(e.target)))}}>
           <label>Категория<select name="category" defaultValue={filter.category}><option value="">Все</option>{cats}</select></label>
@@ -358,14 +437,17 @@ export default function Manager({me}){
           <button><SlidersHorizontal/>Применить</button>
           <button type="button" onClick={()=>narrow({},true)}>Сбросить</button></form>}
         {['templates','categories'].includes(panel)&&<>
-          {!edit?<><button onClick={()=>choose({})}><Plus/>{panel==='templates'?'Новый шаблон':'Новая категория'}</button>
+          {!edit?<>{lead&&<button onClick={()=>choose({})}><Plus/>{panel==='templates'?'Новый шаблон':'Новая категория'}</button>}
+            {lead&&panel==='templates'&&<button disabled={busy} onClick={sample}><Sparkles/>Сгенерировать шаблон</button>}
             {(panel==='templates'?templates:categories).map(t=><div key={t.id} className="mx-line mx-item">
               <button disabled={!!t.body&&(!chat||closed)} onClick={()=>t.body?insert(t.body):narrow({category:t.id},true)}>
                 <b>{t.title||t.name}</b><small>{t.body||('Обращений: '+t.total)}</small></button>
-              <Button icon={Pencil} label="Изменить" onClick={()=>choose(t)}/><Button icon={Trash2} label="Удалить" onClick={()=>remove(t)}/>
+              {lead&&<><Button icon={Pencil} label="Изменить" onClick={()=>choose(t)}/><Button icon={Trash2} label="Удалить" onClick={()=>remove(t)}/></>}
             </div>)}</>:<form onSubmit={catalog}>
               {panel==='templates'?<><input placeholder="Название шаблона" name="title" required maxLength={100} defaultValue={edit.title}/>
-              <textarea rows={6} name="body" required placeholder="Текст ответа" maxLength={3000} defaultValue={edit.body}/></>:<input name="name" placeholder="Название категории" required defaultValue={edit.name} maxLength={100}/>}
+              <textarea readOnly={busy} rows={6} name="body" required placeholder="Текст ответа" maxLength={3000} defaultValue={edit.body}/>
+              <button type="button" disabled={busy} onClick={e=>templateDraft(e.currentTarget.form)}><Sparkles/>Сгенерировать шаблон</button>
+              <small>По нажатию текст или тема отправится модели Cloudflare. Проверьте результат.</small></>:<input name="name" placeholder="Название категории" required defaultValue={edit.name} maxLength={100}/>}
               <button disabled={busy}>Сохранить</button><button type="button" onClick={()=>choose(null)}>Отмена</button>
             </form>}
         </>}
@@ -378,6 +460,7 @@ export default function Manager({me}){
         </>}
       </section>
     </div>}
-    {(error||notice)&&<button role="alert" className="mx-toast" onClick={()=>{warn('');tell('')}}>{error||notice}<X/></button>}
+    {writing&&<span className="mx-toast" role="status">ИИ готовит {writing}…</span>}
+    {!writing&&(error||notice)&&<button role="alert" className="mx-toast" onClick={()=>{warn('');tell('')}}>{error||notice}<X/></button>}
   </div>
 }

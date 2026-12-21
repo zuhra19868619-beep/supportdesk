@@ -15,8 +15,13 @@ class CustomTokenObtainPairSerializer(TokenObtainSerializer):
     default_error_messages = {'no_active_account': 'Проверьте логин и пароль.'}
 
     def validate(self, attrs):
+        from tickets.models import Operator
+        address=attrs['username'].lower()
+        if '@' in address and Operator.objects.filter(user__username=address).exists():
+            attrs['username']=address
         super().validate(attrs)
-        manager = self.user.role == 'manager'
+        operator = getattr(self.user,'operator',None)
+        manager = self.user.role == 'manager' and not operator
         if manager:
             record = ManagerCode.objects.filter(user=self.user).first()
             code = attrs.get('manager_code')
@@ -42,6 +47,8 @@ class CustomTokenObtainPairSerializer(TokenObtainSerializer):
 
         refresh = RefreshToken.for_user(self.user)
         refresh['role'] = self.user.role
+        if operator:
+            refresh['operator_id']=operator.pk
         refresh['username'] = self.user.username
         if manager:
             refresh['manager_code_id'] = record.pk

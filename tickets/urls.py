@@ -24,3 +24,7 @@ router.register('desk', DeskViewSet, basename='desk')
 router.register('reply-templates', Templates, basename='reply-templates')
 router.register('manage-categories', Categories, basename='manage-categories')
 urlpatterns += [path('ready/', ready), *router.urls]
+
+
+from .team import TeamSettings, Claim
+urlpatterns += [path('team/settings/',TeamSettings.as_view()),path('claim/<int:pk>/',Claim.as_view())]

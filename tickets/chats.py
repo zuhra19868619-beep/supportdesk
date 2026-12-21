@@ -17,8 +17,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 from .ai_service import generate_ai_response, NO_ANSWER
-from .models import Category, Ticket, Comment, DeskCase, Attachment
+from .models import Category, Ticket, Comment, DeskCase, Attachment, TeamEntry
 from .desk import heartbeat, agent_details
+from .team import visible, chief, policy, require_owner
 
 logger = logging.getLogger(__name__)
 FINAL = ('closed', 'resolved')
@@ -47,13 +48,38 @@ def summary(ticket):
                 waiting=getattr(ticket, 'waiting', False))
 
 
-def message(item):
+def message(item, staff=False):
     role = ('ai' if item.is_ai else 'system' if item.author_id is None
             else 'manager' if item.author.role == 'manager' else 'user')
     filename = getattr(item, 'filename', None)
     return dict(id=item.pk, role=role, text=item.text, at=item.created_at, file=filename,
                 read=bool(item.read_by_user_at if role == 'manager' else item.read_by_manager_at),
-                sender=item.author.username if role=='manager' else None)
+                sender=item.author.username if staff and role=='manager' else None)
+
+
+HANDOFF = ('Я не нашёл точного ответа в базе знаний и передал вопрос менеджеру. '
+           'Он увидит переписку и ответит здесь. Повторять вопрос не нужно.')
+
+
+@transaction.atomic
+def finish_reply(ticket_id, question_id, result):
+    ticket = Ticket.objects.select_for_update().filter(pk=ticket_id, ai_enabled=True).first()
+    if not ticket or ticket.status in FINAL:
+        return
+    question = ticket.comments.order_by('-pk').first()
+    if not question or question.pk != question_id or question.author_id != ticket.author_id:
+        return
+    if not result or not result.strip() or result.strip() == NO_ANSWER:
+        ticket.ai_enabled = False
+        ticket.status = 'new'
+        question.read_by_manager_at = None
+        question.save(update_fields=['read_by_manager_at'])
+        TeamEntry.objects.create(ticket=ticket, task=True, text=(
+            'ИИ не нашёл ответ · Обращение #' + str(ticket.pk) + ': ' + question.text
+        )[:2000])
+        result = HANDOFF
+    ticket.comments.create(text=result, is_ai=True)
+    ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
 
 
 def reply(ticket_id, question_id, text):
@@ -64,13 +90,7 @@ def reply(ticket_id, question_id, text):
         except Exception:
             logger.exception('Could not generate chat response')
             result = NO_ANSWER
-        with transaction.atomic():
-            ticket = Ticket.objects.select_for_update().filter(pk=ticket_id, ai_enabled=True).first()
-            if (not ticket or ticket.status in FINAL or
-                    ticket.comments.filter(pk__gt=question_id).exists()):
-                return
-            ticket.comments.create(text=result or NO_ANSWER, is_ai=True)
-            ticket.save(update_fields=['updated_at'])
+        finish_reply(ticket_id, question_id, result)
     finally:
         close_old_connections()
         slots.release()
@@ -83,8 +103,7 @@ def schedule(item):
             return
         except RuntimeError:
             slots.release()
-    if Ticket.objects.filter(pk=item.ticket_id, ai_enabled=True).exclude(status__in=FINAL).exists():
-        item.ticket.comments.create(is_ai=True, text=NO_ANSWER)
+    finish_reply(item.ticket_id, item.pk, NO_ANSWER)
 
 
 def post(ticket, user, text, upload=None):
@@ -113,7 +132,7 @@ def post(ticket, user, text, upload=None):
     ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
     if ticket.ai_enabled:
         transaction.on_commit(lambda: schedule(item))
-    return message(item)
+    return message(item,user.role=='manager')
 
 
 class ChatViewSet(viewsets.GenericViewSet):
@@ -126,6 +145,8 @@ class ChatViewSet(viewsets.GenericViewSet):
         chats = Ticket.objects.all()
         if self.request.user.role != 'manager':
             chats = chats.filter(author=self.request.user)
+        else:
+            chats = visible(self.request.user)
         return chats
 
     def list(self, request):
@@ -172,7 +193,7 @@ class ChatViewSet(viewsets.GenericViewSet):
                                    read_by_user_at__isnull=True).update(read_by_user_at=timezone.now())
         private = agent_details(ticket) if request.user.role == 'manager' else {}
         return Response(dict(**summary(ticket), **private, description=ticket.description,
-                             messages=[message(c) for c in reversed(batch[:60])], more=len(batch) > 60))
+                             messages=[message(c,request.user.role=='manager') for c in reversed(batch[:60])], more=len(batch) > 60))
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
@@ -193,14 +214,19 @@ class ChatViewSet(viewsets.GenericViewSet):
         category = Category.objects.order_by('pk').first() or Category.objects.create(name='Поддержка')
         text = data['text']
         ticket = Ticket.objects.create(author=user, category=category, title=' '.join(text.split())[:90],
-                                       description=text, ai_enabled=not data['direct'])
+                                       description=text, ai_enabled=not data['direct'] and policy().enabled)
         item = post(ticket, user, text)
         return Response(dict(**summary(ticket), messages=[item], more=False), status=201)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def send(self, request, pk=None):
-        ticket = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        ticket = get_object_or_404(Ticket.objects.select_for_update(), pk=pk)
+        if request.user.role=='manager':
+            require_owner(request.user,ticket)
+        elif ticket.author_id!=request.user.pk:
+            from django.http import Http404
+            raise Http404
         if ticket.status in FINAL:
             raise ValidationError({'detail': 'Чат завершён. Начните новый чат.'})
         form = NewMessage(data=request.data)
@@ -210,9 +236,18 @@ class ChatViewSet(viewsets.GenericViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def route(self, request, pk=None):
-        ticket = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        ticket = get_object_or_404(Ticket.objects.select_for_update(), pk=pk)
+        if request.user.role=='manager':
+            require_owner(request.user,ticket)
+        elif ticket.author_id!=request.user.pk:
+            from django.http import Http404
+            raise Http404
         mode = request.data.get('mode')
         manager = request.user.role == 'manager'
+        if manager and not chief(request.user):
+            raise PermissionDenied()
+        if mode=='ai' and not policy().enabled:
+            raise ValidationError({'detail':'Автоответы отключены в профиле.'})
         if not manager and (mode != 'manager' or ticket.status in FINAL):
             raise PermissionDenied()
         if mode == 'manager':

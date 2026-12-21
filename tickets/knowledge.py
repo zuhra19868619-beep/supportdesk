@@ -5,6 +5,8 @@ from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from .retrieval import retrieve
+from .team import ChiefOnly
+from .models import Policy, Operator
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import BasePermission
 
@@ -24,7 +26,7 @@ class ArticleSerializer(serializers.ModelSerializer):
 
 
 class ArticleViewSet(viewsets.ModelViewSet):
-    permission_classes = [ManagerOnly]
+    permission_classes = [ChiefOnly]
     serializer_class = ArticleSerializer
     queryset = Article.objects.order_by('-updated_at', '-pk')
     filter_backends = [SearchFilter]
@@ -39,7 +41,7 @@ class ArticleViewSet(viewsets.ModelViewSet):
 @never_cache
 def ready(request):
     try:
-        for table in (Article, DeskCase, Presence, ReplyTemplate, TeamEntry, Attachment):
+        for table in (Article, DeskCase, Presence, ReplyTemplate, TeamEntry, Attachment, Policy, Operator):
             table.objects.exists()
         ManagerCode.objects.exists()
     except DatabaseError:

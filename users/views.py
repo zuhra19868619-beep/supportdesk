@@ -1,6 +1,7 @@
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from tickets.team import chief
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework import generics, serializers
 from rest_framework.permissions import AllowAny
@@ -18,6 +19,11 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['username', 'email', 'password']
+
+    def validate_username(self,value):
+        if '@' in value and User.objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError('Имя уже занято.')
+        return value
 
     def create(self, validated_data):
         return User.objects.create_user(
@@ -55,5 +61,5 @@ class CurrentUserView(APIView):
             'id': request.user.id,
             'username': request.user.username,
             'email': request.user.email,
-            'role': request.user.role,
+            'role': request.user.role, 'chief':chief(request.user),
         })

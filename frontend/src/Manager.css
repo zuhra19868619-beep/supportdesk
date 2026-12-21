@@ -212,3 +212,43 @@
 .mx-tabs button{font-size:11px}
 .mx-compose .mx-icon:nth-last-child(3){display:none}
 }
+
+.mx .kb-shortcuts{display:flex;gap:4px;align-items:center;flex:none;background:#201c53a8;padding:4px;border-radius:14px;border:1px solid #b1a4ff70}
+.mx .kb-shortcuts button{height:36px;display:flex;gap:6px;align-items:center;justify-content:center;border-radius:10px;white-space:nowrap;font-size:13px;font-weight:650;padding:0 11px;color:#fff}
+.mx .kb-shortcuts .kb-open{background:linear-gradient(110deg,#275eed,#7540e9);box-shadow:0 1px 10px #6c59e540}
+.mx .kb-shortcuts .kb-add{background:#8978ff4a}
+.mx .kb-shortcuts button:hover{filter:brightness(1.16)}
+.mx .kb .kb-hint{display:block;color:#53607a;font-size:12px;margin:6px 0}
+.mx .kb .kb-create{display:flex;margin-top:9px}
+.mx .kb-suggestion{background:#eff3ff;padding:12px;border-radius:12px}
+.mx .kb-suggestion p{white-space:pre-wrap}
+.mx .kb button:not(:disabled):hover{color:#2d3680;background:#dce2fe;filter:none}
+.mx .kb .kb-row small{color:#3e4f9c}
+.mx .kb p{color:#49567a;padding:0}
+.mx .kb input,.mx .kb textarea{color:#1a2540;background:white}
+.mx .kb input::placeholder,.mx .kb textarea::placeholder{color:#64708a}
+.mx .kb .primary{background:#455adc;color:white}
+.mx-msgline{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:4px}
+.mx-msgline time{margin-left:auto}
+.mx .mx-msgline button,.mx .mx-rewrite{padding:5px 8px;color:#efe6ff;border-radius:9px;background:#6f48be77;font-size:.93em}
+.mx .mx-rewrite{margin:0 0 6px;align-self:flex-start}
+.mx .mx-msgline button svg,.mx .mx-rewrite svg{width:14px;height:14px}
+.mx .mx-info textarea+button{margin-top:6px}
+@media(max-width:760px){
+ .mx-banner .mx-hello{display:none}
+ .mx .kb-shortcuts{margin-right:auto;gap:2px;padding:3px}
+ .mx .kb-shortcuts button{font-size:12px;padding:0 8px;gap:4px}
+ .mx .mx-banner>.mx-icon[aria-label="Поиск по обращениям"]{display:none}
+ .mx .mx-banner .kb input,.mx .mx-banner .kb textarea{font-size:16px}
+}
+@media(max-width:365px){
+ .mx .kb-shortcuts button{font-size:11px;padding:0 6px}
+ .mx .mx-banner{gap:1px}
+ .mx .kb-shortcuts .kb-open svg{display:none}
+}
+
+.mx.operator .mx-main{grid-template-rows:auto minmax(0,1fr)}
+.mx.operator .mx-banner .mx-icon[aria-label="Уведомления"]{margin-left:auto}
+.mx-take{display:inline-flex;padding:6px 10px;border-radius:8px;background:#6351df;color:white;font-size:12px;margin-top:7px}
+.mx .kb .kb-create{background:#efeaff;color:#493699;border:1px solid #ccc2ff}
+.mx .mx-dialog button:has(svg.lucide-sparkles){background:#6146bd}

@@ -9,6 +9,8 @@ class DeskTests(APITestCase):
     def setUp(self):
         cache.clear()
         self.agent = User.objects.create_user(username='support',role='manager')
+        from .models import Policy
+        Policy.objects.create(pk=1,chief=self.agent)
         self.other = User.objects.create_user(username='staff',role='manager')
         self.client_user = User.objects.create_user(username='lola',email='lola@example.org',password='demo-pass')
         self.cat = Category.objects.create(name='Доставка')
