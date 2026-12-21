@@ -1,3 +1,4 @@
+import Recorder from "./Recorder"
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {
   Search, Bell, ChevronDown, MessageSquare, Inbox, Users, Layers, Copy, BookOpen, ChartColumn,
@@ -7,6 +8,7 @@ import {
   CheckCheck, Folder, ArrowLeft, Headphones, Filter
 } from 'lucide-react'
 import {api,post,leave,remember,remembered} from './api'
+import {Brief} from "./Extras"
 import Feedback from './Feedback'
 import {download} from './download'
 import Knowledge from './Knowledge'
@@ -382,7 +384,7 @@ export default function Manager({me}){
               <textarea rows={1} placeholder="Введите сообщение…" aria-label="Сообщение" maxLength={3000} readOnly={busy} value={draft}
                 onChange={e=>write({...drafts,[id]:e.target.value})}
                 onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();e.currentTarget.form.requestSubmit()}}} ref={input}/>
-              <Button icon={Zap} label="Быстрый ответ" onClick={()=>modal('templates')}/>
+              <Recorder key={id} id={id} warn={warn} disabled={busy} done={()=>{stick.current=true;reload()}}/>
               <Button icon={Smile} label="Эмодзи" onClick={()=>showEmoji(!emoji)}/>
               <button className="mx-send" disabled={busy||(!draft.trim()&&!upload)} aria-label="Отправить"><Send/></button>
             </form>}
@@ -409,7 +411,7 @@ export default function Manager({me}){
                 {entry.done?<s>{entry.text}</s>:entry.text}</div>)}
             </>:<p>Выберите обращение</p>}
           </section>
-          {chat&&<section className="mx-box mx-actions"><h3><Zap/>Быстрые действия</h3>
+          {chat&&<section className="mx-box mx-actions"><h3><Zap/>Быстрые действия</h3><Brief key={id} chat={chat} lead={lead} closed={closed} warn={warn}/>
             <button onClick={()=>modal('task')}><ListChecks/>Создать задачу</button>
         {lead&&<button onClick={()=>modal('assign')}><UserRoundPlus/>Переназначить</button>}
         {lead&&<button onClick={()=>library.current?.click()}><BookOpen/>Открыть базу знаний</button>}

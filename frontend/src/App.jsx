@@ -1,3 +1,4 @@
+import Recorder from "./Recorder"
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import {api, post, signedIn, remember, remembered, leave} from './api'
 import {Icon, Bot} from './Visual'
@@ -6,6 +7,7 @@ import Knowledge from './Knowledge'
 import './App.css'
 import './Client.css'
 import Manager from './Manager'
+import {Rating} from "./Extras"
 import Feedback from './Feedback'
 import {download} from './download'
 
@@ -309,8 +311,13 @@ export default function App() {
         </section>
         <div className="bottom">
           {chat&&!closed&&<div className="journey"><span>✓ Вопрос принят</span><span>{human?(chat.status==='in_progress'?'Менеджер в чате':'Менеджер приглашён'):'ИИ-помощник'}</span><span>№{id}</span></div>}
+          {closed&&chat&&<Rating chat={chat} refresh={refreshNow} warn={warn}/>}
           {closed ? <div className="end">{agentButton}{newButton}</div> :
           <form className="compose" onSubmit={send}>
+            <Recorder key={key} id={id} direct={direct} warn={warn} disabled={busy} done={result=>{
+              if(!id){remember(result.id);activate(result.id);show(result);paginate(1)}
+              stick.current=true;refreshNow()
+            }}/>
             <textarea ref={input} aria-label="Сообщение" maxLength={3000} rows={1} placeholder={manager?'Ответить клиенту…':human?'Напишите менеджеру…':'Напишите сообщение…'}
               value={text} readOnly={busy} onChange={e=>write({...drafts,[key]:e.target.value})}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia('(pointer:fine)').matches){e.preventDefault();e.currentTarget.form.requestSubmit()}}}/>

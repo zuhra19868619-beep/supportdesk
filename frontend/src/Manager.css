@@ -301,3 +301,20 @@
 @media(max-width:760px){
   .mx.view-chat .mx-toast{top:calc(62px + env(safe-area-inset-top));bottom:auto;max-height:22dvh;overflow:auto;font-size:13px;padding:9px 12px}
 }
+
+.feedback select{font:inherit;font-size:12px;color:inherit;background:#8999ce26;border:0;padding:5px;border-radius:8px;max-width:95px}
+.feedback option{background:white;color:#162040}
+.feedback audio,.record audio{min-width:0;width:100%;max-width:230px;height:36px}
+.feedback .translated{white-space:pre-wrap;text-align:left;width:100%;overflow-wrap:anywhere}
+.record,.stars,.brief{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;padding:6px}
+.record button,.stars button,.mx .brief button,.voice{border:0;color:inherit;background:transparent;cursor:pointer}
+.mx .brief button{border:1px solid #a6a5fd50;border-radius:12px;padding:9px;background:#6860eb33;width:100%}
+.brief p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.stars button{font-size:21px;color:#999cb3;padding:2px}
+.stars button.lit{color:#efa630}
+.mx .voice,.client .voice{display:grid;place-items:center;width:32px;flex:none;padding:3px}
+.client .compose textarea{min-width:0}
+
+.client .clip,.mx .clip{position:fixed;bottom:12vh;left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:12px;width:min(370px,92vw);padding:18px;background:#232850;color:white;border-radius:20px;box-shadow:0 10px 60px #11143c66;max-height:70dvh;overflow:auto}
+.client .clip textarea,.mx .clip textarea{font-size:16px;min-height:72px;width:100%;background:#121839;border-radius:12px;color:white;padding:10px}
+.client .clip button,.mx .clip button{background:#6051c8;border-radius:9px;color:white;padding:8px}

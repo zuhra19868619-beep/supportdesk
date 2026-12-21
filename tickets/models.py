@@ -7,6 +7,8 @@ class Category(models.Model):
     description = models.TextField(blank=True)
 
 class Ticket(models.Model):
+    rating = models.PositiveSmallIntegerField(null=True,blank=True)
+    solution_draft = models.OneToOneField('Article',null=True,blank=True,on_delete=models.SET_NULL)
     STATUS_CHOICES = [
         ('new', 'New'),
         ('in_progress', 'In Progress'),

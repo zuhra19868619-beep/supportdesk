@@ -213,6 +213,9 @@ class DeskViewSet(viewsets.GenericViewSet):
             raise ValidationError({'detail':'Неизвестное действие'})
         case.save()
         ticket.save(update_fields=['updated_at','category','status','ai_enabled'])
+        if field=='status' and ticket.status in FINAL:
+            from .extras import queue_article
+            transaction.on_commit(lambda: queue_article(ticket.pk))
         return Response({'ok':True})
 
 

@@ -42,7 +42,7 @@ def label(user):
 
 
 def summary(ticket):
-    return dict(id=ticket.pk, title=ticket.title, status=ticket.status,
+    return dict(id=ticket.pk, rating=ticket.rating, title=ticket.title, status=ticket.status,
                 ai=ticket.ai_enabled, owner=label(ticket.author),
                 at=getattr(ticket, 'activity', ticket.updated_at),
                 last=getattr(ticket, 'last', None) or ticket.description,
@@ -145,7 +145,11 @@ def post(ticket, user, text, upload=None):
             case.assignee = user
             case.save(update_fields=['assignee'])
     item = ticket.comments.create(author=user, text=text)
-    if upload:
+    if isinstance(upload,dict) and upload.get('name') in ('voice.webm','voice.mp4','voice.ogg'):
+        body=audio_bytes(upload.get('data'),upload['name'])
+        Attachment.objects.create(comment=item,filename=upload['name'],content=body)
+        item.filename=upload['name']
+    elif upload:
         if user.role != 'manager':
             raise PermissionDenied()
         if not isinstance(upload, dict):
@@ -165,7 +169,10 @@ def post(ticket, user, text, upload=None):
     return message(item,user.role=='manager')
 
 
-class ChatViewSet(viewsets.GenericViewSet):
+from .extras import Extras, audio_bytes, queue_article
+
+
+class ChatViewSet(Extras,viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_throttles(self):
@@ -264,7 +271,7 @@ class ChatViewSet(viewsets.GenericViewSet):
         text = data['text']
         ticket = Ticket.objects.create(author=user, category=category, title=' '.join(text.split())[:90],
                                        description=text, ai_enabled=not data['direct'] and policy().enabled)
-        item = post(ticket, user, text)
+        item = post(ticket, user, text, request.data.get('file'))
         return Response(dict(**summary(ticket), messages=[item], more=False), status=201)
 
     @action(detail=True, methods=['post'])
@@ -326,4 +333,6 @@ class ChatViewSet(viewsets.GenericViewSet):
             raise ValidationError({'detail': 'Неизвестное действие'})
         ticket.save(update_fields=['ai_enabled', 'status', 'updated_at'])
         ticket.comments.create(text=note)
+        if ticket.status in FINAL:
+            transaction.on_commit(lambda: queue_article(ticket.pk))
         return Response(summary(ticket))
