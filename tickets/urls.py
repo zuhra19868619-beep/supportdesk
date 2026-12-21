@@ -9,3 +9,11 @@ urlpatterns = [
     path('tickets/<int:pk>/', TicketDetailView.as_view(), name='ticket-detail'),
     path('tickets/<int:ticket_id>/comments/', CommentListCreateView.as_view(), name='comment-list-create'),
 ]
+
+
+from rest_framework.routers import SimpleRouter
+from .knowledge import ArticleViewSet, ready
+
+router = SimpleRouter()
+router.register('knowledge', ArticleViewSet, basename='knowledge')
+urlpatterns += [path('ready/', ready), *router.urls]

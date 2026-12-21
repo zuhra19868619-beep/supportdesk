@@ -1,0 +1,13 @@
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework.exceptions import AuthenticationFailed
+from .models import ManagerCode
+
+
+class SessionAuthentication(JWTAuthentication):
+    def get_user(self, validated_token):
+        user = super().get_user(validated_token)
+        if user.role == 'manager':
+            code_id = validated_token.get('manager_code_id')
+            if not code_id or not ManagerCode.objects.filter(user=user, pk=code_id).exists():
+                raise AuthenticationFailed('Войдите с кодом менеджера.')
+        return user

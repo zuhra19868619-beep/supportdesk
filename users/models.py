@@ -14,3 +14,8 @@ class User(AbstractUser):
 
 def __str__(self):
         return self.email
+
+
+class ManagerCode(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    encoded = models.CharField(max_length=256, editable=False)

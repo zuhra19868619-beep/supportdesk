@@ -27,7 +27,9 @@ def generate_ai_reply_background(ticket_id, conversation):
         answer = generate_ai_response(conversation)
 
         if answer and answer.strip():
-            ticket = Ticket.objects.get(id=ticket_id)
+            ticket = Ticket.objects.filter(id=ticket_id, ai_enabled=True).exclude(status='closed').first()
+            if not ticket:
+                return
 
             Comment.objects.create(
                 ticket=ticket,
@@ -138,34 +140,9 @@ class CommentListCreateView(generics.ListCreateAPIView):
 
         # ИИ отвечает только на сообщения пользователя
         if ticket.ai_enabled and self.request.user.role == 'user':
-
-            
-            history = list(
-                Comment.objects.filter(
-                    ticket=ticket
-                ).select_related('author').order_by('-created_at')[:10]
-            )
-
-            history.reverse()
-
-            conversation = []
-
-            for item in history:
-                if item.author is None or item.author.role == 'manager':
-                    role = 'assistant'
-                else:
-                    role = 'user'
-
-                conversation.append({
-                    "role": role,
-                    "content": item.text
-                })
-
+            conversation = [{'role': 'user', 'content': serializer.instance.text}]
             threading.Thread(
                 target=generate_ai_reply_background,
                 args=(ticket.id, conversation),
                 daemon=True
             ).start()
-
-
-            

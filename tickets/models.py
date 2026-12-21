@@ -38,3 +38,10 @@ class Comment(models.Model):
     is_ai = models.BooleanField(default=False)
     read_by_manager_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Article(models.Model):
+    title = models.CharField(max_length=180)
+    body = models.TextField(max_length=30000)
+    published = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)

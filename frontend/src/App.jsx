@@ -1,3 +1,4 @@
+import Knowledge from './Knowledge'
 import { useEffect, useState, useRef } from 'react'
 import './App.css'
 
@@ -13,7 +14,16 @@ function App() {
     localStorage.setItem('supportdesk-theme', theme)
   }, [theme])
   const [mode, setMode] = useState('user')
-  const [authMode, setAuthMode] = useState('register')
+  const [authMode, setAuthMode] = useState('login')
+  const [challenge, setChallenge] = useState('')
+  const [code, setCode] = useState('')
+  const [repeat, setRepeat] = useState('')
+
+  function resetCode() {
+    setChallenge('')
+    setCode('')
+    setRepeat('')
+  }
 
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
@@ -133,14 +143,19 @@ useEffect(() => {
 
       const newAccess = refreshData.access
 
+      if (localStorage.getItem('refresh') !== refresh) throw new Error('Сессия изменилась.')
+      response = await makeRequest(newAccess)
+      if (response.status === 401) {
+        logout()
+        throw new Error('Войдите заново, чтобы подтвердить доступ.')
+      }
+      if (localStorage.getItem('refresh') !== refresh) throw new Error('Сессия изменилась.')
       localStorage.setItem('access', newAccess)
       setAccess(newAccess)
 
       if (refreshData.refresh) {
         localStorage.setItem('refresh', refreshData.refresh)
       }
-
-      response = await makeRequest(newAccess)
     }
 
     const data = await response.json().catch(() => ({}))
@@ -172,7 +187,7 @@ useEffect(() => {
     const data = await request('/categories/')
     const list = data.results || data
 
-    console.log('Загруженные категории:', list)
+
 
     setCategories(list)
 
@@ -221,8 +236,17 @@ useEffect(() => {
 
       const data = await request('/token/', {
         method: 'POST',
-        body: JSON.stringify({ username: login, password }),
+        body: JSON.stringify({
+          username: login, password,
+          ...(challenge && { manager_code: code }),
+          ...(challenge === 'setup' && { confirm_code: repeat }),
+        }),
       })
+      if (data.challenge) {
+        setChallenge(data.challenge)
+        return
+      }
+      resetCode()
       if (!data.access || !data.refresh) {
         throw new Error('Не удалось начать сессию.')
       }
@@ -333,7 +357,6 @@ useEffect(() => {
       )
 
       const newComments = data.results || data
-      const lastComment = newComments[newComments.length - 1]
 
 
       setComments(prev => {
@@ -359,7 +382,7 @@ useEffect(() => {
     }, 1500)
 
     return () => clearInterval(timer)
-  }, [selectedTicket])
+  }, [access, selectedTicket])
 
   async function openTicket(ticket) {
     setSelectedTicket(ticket)
@@ -460,6 +483,7 @@ async function closeTicket() {
     localStorage.removeItem('refresh')
     
 
+    resetCode()
     setAccess('')
     setAuthMode('login')
     setMessage('')
@@ -526,85 +550,38 @@ async function closeTicket() {
               SUPPORT SYSTEM
             </span>
 
-            <h2>
-              {isManager
-                ? 'Вход менеджера'
-                : 'Добро пожаловать'}
-            </h2>
-
-            <p>
-              {isManager
-                ? 'Войдите в рабочую панель'
-                : 'Система обработки обращений'}
-            </p>
-          </div>
-
-          <div className={`auth-tabs ${isManager ? 'manager-active' : 'user-active'}`}>
-            <button
-              className={!isManager ? 'active' : ''}
-              onClick={() => {
-                setMode('user')
-                setAuthMode('register')
-                setError('')
-                setMessage('')
-            }}
-            >
-              User
-            </button>
-
-            <button
-              className={isManager ? 'active' : ''}
-              onClick={() => {
-                setMode('manager')
-                setAuthMode('login')
-                setError('')
-                setMessage('')
-        }}
-                
-                
-                
-            >
-              Manager
-            </button>
+            <h2>{challenge ? 'Код менеджера' : authMode === 'login' ? 'Вход' : 'Регистрация'}</h2>
+            <p>{challenge ? username : 'Система обработки обращений'}</p>
           </div>
 
           <form className="auth-form" onSubmit={handleAuth}>
-            <label>
-              Username
-
-              <input
-                value={username}
-                onChange={e => setUsername(e.target.value)}
-                placeholder="Введите username"
-                required
-              />
-            </label>
-
-            <div className={`email-field ${authMode === 'register' && !isManager ? 'visible' : ''}`}>
-              <label>
-                Email
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  required={authMode === 'register' && !isManager}
-                />
+            {challenge ? <>
+              <p className="code-help">{challenge === 'setup'
+                ? 'Создайте личный код из 8 цифр. Он понадобится при каждом входе. Сохраните его в надёжном месте.'
+                : 'Введите личный код из 8 цифр.'}</p>
+              <label>{challenge === 'setup' ? 'Новый код' : 'Код'}
+                <input type="password" inputMode="numeric" pattern="[0-9]{8}" maxLength={8}
+                  autoComplete="off" value={code} onChange={e => setCode(e.target.value)} required/>
               </label>
-            </div>
-
-            <label>
-              Пароль
-
-              <input
-                type="password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder="Введите пароль"
-                minLength={8}
-                required
-              />
-            </label>
+              {challenge === 'setup' && <label>Повторите код
+                <input type="password" inputMode="numeric" pattern="[0-9]{8}" maxLength={8}
+                  autoComplete="off" value={repeat} onChange={e => setRepeat(e.target.value)} required/>
+              </label>}
+            </> : <>
+              <label>Имя пользователя
+                <input autoComplete="username" value={username} onChange={e => setUsername(e.target.value)}
+                  placeholder="Введите логин" required/>
+              </label>
+              {authMode === 'register' && <label>Email
+                <input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
+                  placeholder="name@example.com" required/>
+              </label>}
+              <label>Пароль
+                <input type="password" autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                  value={password} onChange={e => setPassword(e.target.value)} placeholder="Введите пароль"
+                  minLength={authMode === 'register' ? 8 : undefined} required/>
+              </label>
+            </>}
 
             {error && (
               <p className="auth-error">{error}</p>
@@ -626,37 +603,18 @@ async function closeTicket() {
             </button>
           </form>
             
-          <div className={`auth-bottom-switch ${isManager ? 'hidden' : ''}`}>
-  {authMode === 'register' ? (
-    <>
-      Уже есть аккаунт?
-      <button
-        type="button"
-        onClick={() => {
-          setAuthMode('login')
-          setError('')
-          setMessage('')
-        }}
-      >
-        Войти
-      </button>
-    </>
-  ) : (
-    <>
-      Нет аккаунта?
-      <button
-        type="button"
-        onClick={() => {
-          setAuthMode('register')
-          setError('')
-          setMessage('')
-        }}
-      >
-        Зарегистрироваться
-      </button>
-    </>
-  )}
-</div>
+          <div className="auth-bottom-switch">
+            {!challenge && (authMode === 'login' ? 'Нет аккаунта?' : 'Уже есть аккаунт?')}
+            <button type="button" disabled={loading} onClick={() => {
+              if (challenge) resetCode()
+              else setAuthMode(authMode === 'login' ? 'register' : 'login')
+              setPassword('')
+              setError('')
+              setMessage('')
+            }}>
+              {challenge ? 'Назад к входу' : authMode === 'login' ? 'Зарегистрироваться' : 'Войти'}
+            </button>
+          </div>
           <div className="auth-footer">
             <span className="secure-dot" />
             Доступ защищён авторизацией
@@ -695,6 +653,7 @@ async function closeTicket() {
         </div>
 
         <div className="header-right">
+          {isManager && <Knowledge request={request} />}
           <div className="account-info">
             <div className="account-avatar">
               {username ? username.charAt(0).toUpperCase() : 'U'}
