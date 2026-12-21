@@ -252,3 +252,17 @@
 .mx-take{display:inline-flex;padding:6px 10px;border-radius:8px;background:#6351df;color:white;font-size:12px;margin-top:7px}
 .mx .kb .kb-create{background:#efeaff;color:#493699;border:1px solid #ccc2ff}
 .mx .mx-dialog button:has(svg.lucide-sparkles){background:#6146bd}
+
+.mx .add-agent{padding:10px 12px;background:linear-gradient(125deg,#2870ed,#713ce1);border-radius:12px;white-space:nowrap;font-size:13px}
+@media(max-width:920px){.mx:not(.operator) .mx-hello{display:none}.mx .add-agent{margin-right:auto}}
+@media(max-width:760px){.mx:not(.operator) .mx-banner{height:auto;padding-block:6px;flex-wrap:wrap}.mx .add-agent{order:6;width:100%;padding:6px}.mx:not(.operator) .mx-main{grid-template-rows:auto auto minmax(0,1fr)}.mx:not(.operator):not(.view-list) .mx-main{grid-template-rows:auto minmax(0,1fr)}}
+
+/* Keep the headset visible even with the full lead menu. */
+.mx .mx-side{background:radial-gradient(ellipse at 40% 82%,#5331a849,transparent 55%),linear-gradient(160deg,#0b173c,#17164a 65%,#24215a);gap:clamp(2px,.45vh,6px);scrollbar-width:thin}
+.mx .mx-brand{height:clamp(62px,10.5dvh,92px)}
+.mx .mx-nav{padding:0 1em;min-height:clamp(35px,5.55dvh,50px);gap:12px}
+.mx .mx-art{position:relative;flex:1 0 166px;max-height:360px;background-size:100% auto;background-position:center 47%;mask-image:linear-gradient(transparent,#000 15%);pointer-events:none}
+.mx .mx-art:after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 53% 44%,#805bff33,transparent 58%);mix-blend-mode:screen}
+.mx .mx-nav.active{box-shadow:0 0 19px #586dff80,inset 0 0 9px #b8d4ff55}
+@media(max-width:1160px){.mx .mx-art{flex-basis:224px}}
+@media(max-height:580px){.mx .mx-nav{min-height:36px}}

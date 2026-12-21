@@ -19,3 +19,20 @@ def __str__(self):
 class ManagerCode(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     encoded = models.CharField(max_length=256, editable=False)
+
+
+
+class MailChallenge(models.Model):
+    user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE)
+    encoded = models.CharField(max_length=256)
+    created = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+
+class CustomerIdentity(models.Model):
+    user = models.OneToOneField(User, primary_key=True, on_delete=models.CASCADE)
+    provider = models.CharField(max_length=12)
+    subject = models.CharField(max_length=255)
+
+    class Meta:
+        unique_together = [('provider','subject')]

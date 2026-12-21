@@ -1,5 +1,6 @@
 """Chat-first interface over existing tickets; no parallel conversation store."""
 import logging
+import re
 import base64
 import binascii
 import threading
@@ -57,8 +58,14 @@ def message(item, staff=False):
                 sender=item.author.username if staff and role=='manager' else None)
 
 
-HANDOFF = ('Я не нашёл точного ответа в базе знаний и передал вопрос менеджеру. '
-           'Он увидит переписку и ответит здесь. Повторять вопрос не нужно.')
+HANDOFF = ('Спасибо за вопрос! Чтобы уточнить детали, я передал вопрос менеджеру. '
+           'Он увидит нашу переписку и ответит здесь. Повторять ничего не нужно.')
+GREET = 'Здравствуйте! Рады видеть вас в SupportDesk. Чем могу помочь?'
+REQUEST = 'Клиент просит подключиться · Обращение #'
+
+
+def greeting(text):
+    return bool(re.fullmatch(r'(привет(ствую)?|здравствуй(те)?|доброе утро|добрый (день|вечер)|салом|assalomu alaykum|hello|hi)[\s!.,?👋]*',text.strip(),re.I))
 
 
 @transaction.atomic
@@ -86,7 +93,7 @@ def reply(ticket_id, question_id, text):
     try:
         close_old_connections()
         try:
-            result = generate_ai_response([{'role': 'user', 'content': text}])
+            result = GREET if greeting(text) else generate_ai_response([{'role': 'user', 'content': text}])
         except Exception:
             logger.exception('Could not generate chat response')
             result = NO_ANSWER
@@ -248,14 +255,22 @@ class ChatViewSet(viewsets.GenericViewSet):
             raise PermissionDenied()
         if mode=='ai' and not policy().enabled:
             raise ValidationError({'detail':'Автоответы отключены в профиле.'})
-        if not manager and (mode != 'manager' or ticket.status in FINAL):
+        if not manager and mode != 'manager':
             raise PermissionDenied()
         if mode == 'manager':
             if not ticket.ai_enabled and ticket.status not in FINAL and not manager:
                 return Response(summary(ticket))
+            if not manager:
+                DeskCase.objects.filter(ticket=ticket).update(assignee=None,solved_at=None)
+                task=REQUEST+str(ticket.pk)
+                if not ticket.team_entries.filter(task=True,done=False,text=task).exists():
+                    ticket.team_entries.create(task=True,text=task)
+                latest=ticket.comments.filter(author=ticket.author).order_by('-pk').first()
+                if latest:
+                    ticket.comments.filter(pk=latest.pk).update(read_by_manager_at=None)
             ticket.ai_enabled = False
             ticket.status = 'in_progress' if manager else 'new'
-            note = 'Менеджер подключился к чату' if manager else 'Обращение передано менеджеру'
+            note = 'Менеджер подключился к чату' if manager else 'Обращение передано менеджеру. Он ответит в этом чате.'
         elif mode == 'ai':
             DeskCase.objects.filter(ticket=ticket).update(assignee=None,solved_at=None)
             ticket.ai_enabled = True

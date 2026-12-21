@@ -11,7 +11,7 @@ gunicorn==27.0.1
 idna==3.21
 psycopg==3.3.9
 psycopg-binary==3.3.9
-PyJWT==2.15.1
+PyJWT[crypto]==2.15.1
 python-dotenv==1.2.4
 requests==2.34.2
 sqlparse==0.6.1

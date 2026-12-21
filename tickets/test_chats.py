@@ -93,3 +93,17 @@ class ChatTests(APITestCase):
         queue.assert_not_called()
         self.client.force_authenticate(self.agent)
         self.assertEqual(self.client.get(self.url+'?mode=queue').data['count'],1)
+
+    def test_reopen_in_place(self):
+        url=self.start()
+        ticket=Ticket.objects.get()
+        ticket.status='closed'
+        ticket.ai_enabled=False
+        ticket.save()
+        for _ in range(2):
+            self.assertEqual(self.client.post(url+'route/',{'mode':'manager'}).status_code,200)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.status,'new')
+        self.assertEqual(ticket.team_entries.filter(task=True).count(),1)
+        self.assertEqual(Ticket.objects.count(),1)
+        self.assertEqual(ticket.comments.filter(text__startswith='Обращение передано').count(),1)

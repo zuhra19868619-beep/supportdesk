@@ -4,6 +4,7 @@ import {Icon, Bot} from './Visual'
 import Auth from './Auth'
 import Knowledge from './Knowledge'
 import './App.css'
+import './Client.css'
 import Manager from './Manager'
 import {download} from './download'
 
@@ -145,8 +146,8 @@ export default function App() {
   async function route(value) {
     if(busy)return
     drawer(false)
-    if(!id || closed && !manager) return select(0,true)
-    if(!manager && human){input.current?.focus();return}
+    if(!id) return select(0,true)
+    if(!manager && human && !closed){input.current?.focus();return}
     lock(true);warn('')
     try {
       const data=await post('/chats/'+id+'/route/',{mode:value})
@@ -198,7 +199,7 @@ export default function App() {
   const agentButton = <button className="outline" disabled={busy} onClick={()=>route('manager')}><Icon name="agent"/>Связаться с менеджером</button>
   const newButton = <button className="primary" disabled={busy} onClick={()=>select()}><Icon name="plus"/>Новый чат</button>
 
-  return <div className={'desk '+theme}>
+  return <div className={'desk client '+theme}>
     {menu && <button aria-label="Закрыть меню" className="shade" onClick={()=>drawer(false)}/>}
     <aside className={menu?'open':''}>
       <div className="brand"><i><Icon name="chat" size={24}/></i>Support<span>Desk</span>
@@ -241,7 +242,7 @@ export default function App() {
           <small>{manager&&!id?'Обращения клиентов':closed?'Чат завершён':!human?'ИИ-помощник':!chat?'Новый чат с менеджером':chat.status==='in_progress'?'Менеджер подключён':'Ожидаем менеджера'}</small>
         </div>
         {!manager && <>
-          {!human && !closed && <button className="handoff" disabled={busy} onClick={()=>route('manager')}><Icon name="agent" size={17}/>Менеджер</button>}
+          {(!human || closed) && <button className="handoff" disabled={busy} onClick={()=>route('manager')}><Icon name="agent" size={17}/>Менеджер</button>}
           <Action name="plus" label="Начать новый чат" disabled={busy} onClick={()=>select()}/>
         </>}
         {manager && chat && <select aria-label="Управление чатом" disabled={busy} value="" onChange={e=>route(e.target.value)}>
@@ -263,8 +264,12 @@ export default function App() {
         }}>
           {!id ? <div className="welcome">
             <div className="art"><span>✦</span>{direct?<Icon name="agent" size={56}/>:<Bot big/>}<span>✦</span></div>
+            <div className="greeting">Здравствуйте, {me.username}!</div>
             <h1>{direct?'Напишите менеджеру':'Чем помочь?'}</h1>
-            <p>{direct?'Ваше первое сообщение попадёт в очередь менеджера. Ответ появится здесь.':'Здравствуйте! Я ИИ-помощник SupportDesk. Задайте вопрос — я поищу ответ в базе знаний.'}</p>
+            <p>{direct?'Ваше первое сообщение попадёт в очередь менеджера. Ответ появится здесь.':'Я ИИ-помощник SupportDesk. Подскажу решение или подключу специалиста прямо здесь.'}</p>
+            {!direct&&<div className="quick">{['Проверить заказ','Вопрос об оплате','Оформить возврат'].map((label,i)=><button key={label} onClick={()=>{
+              write(old=>({...old,[key]:['Как узнать статус моего заказа?','Подскажите, как оплатить заказ?','Как оформить возврат товара?'][i]}));input.current?.focus()
+            }}><Icon name={['search','spark','back'][i]}/>{label}</button>)}</div>}
             <div className="prompts">
               {direct?<button onClick={()=>select()}><Icon name="spark" size={17}/>Вернуться к ИИ</button>:<>
                 <button onClick={()=>hint(!help)}><Icon name="chat" size={17}/>Как работает чат?</button>
@@ -295,7 +300,8 @@ export default function App() {
           </div>}
         </section>
         <div className="bottom">
-          {closed ? <div className="end">{manager?'Чат завершён. Откройте его через «Действия».':newButton}</div> :
+          {chat&&!closed&&<div className="journey"><span>✓ Вопрос принят</span><span>{human?(chat.status==='in_progress'?'Менеджер в чате':'Менеджер приглашён'):'ИИ-помощник'}</span><span>№{id}</span></div>}
+          {closed ? <div className="end">{agentButton}{newButton}</div> :
           <form className="compose" onSubmit={send}>
             <textarea ref={input} aria-label="Сообщение" maxLength={3000} rows={1} placeholder={manager?'Ответить клиенту…':human?'Напишите менеджеру…':'Напишите сообщение…'}
               value={text} readOnly={busy} onChange={e=>write({...drafts,[key]:e.target.value})}

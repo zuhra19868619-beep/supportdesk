@@ -103,12 +103,17 @@ export default function Knowledge({ request, trigger }) {
     if (!newArticle) load(1, '')
   }
 
+  const topics=['Возврат товара','Сроки доставки','Изменение адреса','Отмена заказа','Оплата картой','Гарантийный ремонт','Промокоды','Проверка статуса заказа','Обмен товара','Получение чека']
+  const [topic,setTopic]=useState('')
   async function example(){
+    const index=Number(localStorage.getItem('kb-next')||0)%topics.length
+    const subject=topic.trim()||topics[index]
+    if(!topic.trim())localStorage.setItem('kb-next',String((index+1)%topics.length))
     setBusy(true)
     setNotice('Готовлю пример…')
     try {
-      const data=await request('/desk/write/',{method:'POST',body:JSON.stringify({kind:'example',text:'Вход в аккаунт'})})
-      edit({...empty,title:'Как войти в аккаунт',body:data.text})
+      const data=await request('/desk/write/',{method:'POST',body:JSON.stringify({kind:'example',text:subject})})
+      edit({...empty,title:subject,body:data.text})
       setDirty(true)
       setNotice('Учебный пример. Проверьте факты перед публикацией.')
     }catch(e){setNotice(e.message)}finally{setBusy(false)}
@@ -184,6 +189,7 @@ export default function Knowledge({ request, trigger }) {
           <input type="search" placeholder="Поиск по статьям" aria-label="Поиск по статьям" value={search} onChange={e => setSearch(e.target.value)}/>
           <button disabled={busy}>Найти</button>
         </form>
+        <label>Тема примера<input maxLength={150} minLength={3} value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Оставьте пустым для новой темы"/></label>
         <div className="kb-line"><b>Статьи · {list.count}</b>
           <button className="primary" disabled={busy} onClick={() => edit(empty)}>+ Новая статья</button>
           <button className="kb-create" type="button" disabled={busy} onClick={example}><Sparkles size={15}/>Сгенерировать пример</button>

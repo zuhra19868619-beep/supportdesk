@@ -14,6 +14,10 @@ class SessionAuthentication(JWTAuthentication):
                 if validated_token.get('operator_id')!=operator.pk:
                     raise AuthenticationFailed('Войдите снова.')
                 return user
+            import os
+            from tickets.team import chief
+            if os.getenv('CHIEF_OTP_EMAIL') and os.getenv('CHIEF_OTP_ENABLED') == '1' and chief(user) and not validated_token.get('email_verified_login'):
+                raise AuthenticationFailed('Подтвердите вход по почте.')
             code_id = validated_token.get('manager_code_id')
             if not code_id or not ManagerCode.objects.filter(user=user, pk=code_id).exists():
                 raise AuthenticationFailed('Войдите с кодом менеджера.')

@@ -22,7 +22,15 @@ class CustomTokenObtainPairSerializer(TokenObtainSerializer):
         super().validate(attrs)
         operator = getattr(self.user,'operator',None)
         manager = self.user.role == 'manager' and not operator
-        if manager:
+        from tickets.team import chief
+        from .identity import mail_login
+        import os
+        email_mode = bool(manager and os.getenv('CHIEF_OTP_EMAIL') and os.getenv('CHIEF_OTP_ENABLED') == '1' and chief(self.user))
+        if email_mode:
+            record = mail_login(self.user, attrs.get('manager_code'))
+            if not record:
+                return {'challenge':'mail'}
+        elif manager:
             record = ManagerCode.objects.filter(user=self.user).first()
             code = attrs.get('manager_code')
             if not code:
@@ -51,6 +59,7 @@ class CustomTokenObtainPairSerializer(TokenObtainSerializer):
             refresh['operator_id']=operator.pk
         refresh['username'] = self.user.username
         if manager:
+            refresh['email_verified_login'] = email_mode
             refresh['manager_code_id'] = record.pk
         return {
             'refresh': str(refresh), 'access': str(refresh.access_token),

@@ -117,6 +117,16 @@ export default function Manager({me}){
   const last=rows.at(-1)?.id
   const statusCount=list?.counts||{}
   const count=Object.values(statusCount).reduce((a,b)=>a+b,0)
+  const lastTask=tasks.find(t=>!t.author__username)
+  const taskId=lastTask?.id
+  const taskTicket=lastTask?.ticket_id
+  useEffect(()=>{
+    if(!taskId)return
+    const message='Менеджер нужен в обращении #'+taskTicket+' · См. «Задачи»'
+    const timer=setTimeout(()=>tell(message),0)
+    const end=setTimeout(()=>tell(current=>current===message?'':current),6000)
+    return ()=>{clearTimeout(timer);clearTimeout(end)}
+  },[taskId,taskTicket])
   const agent=u=>u.id===me.id?'Вы':u.name
   const title=filter.mine?'Мои обращения':filter.unread?'Непрочитанные':'Обращения'
   function modal(key=''){choose(null);open(key);drawer(false);showEmoji(false)}
@@ -298,6 +308,7 @@ export default function Manager({me}){
         <Button icon={Menu} label="Меню чатов" onClick={()=>drawer(true)}/>
         <div className="mx-hello"><strong>{now<6?'Доброй ночи':now<12?'Доброе утро':now<18?'Добрый день':'Добрый вечер'}, {me.username} 👋</strong>
         {lead?<small>Новых обращений: {stats?.counts.new??'…'} · В работе: {stats?.counts.in_progress??'…'}</small>:<small>Свободные и мои обращения</small>}</div>
+        {lead&&<button className="add-agent" onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}
         {lead&&<Knowledge request={api} trigger={library}/>}
         <Button icon={Search} label="Поиск по обращениям" onClick={focusSearch}/>
         <button className="mx-icon" aria-label="Уведомления" title="Непрочитанные" onClick={()=>narrow({unread:filter.unread?0:1},true)}><Bell/>{!!list?.unread&&<em>{list.unread}</em>}</button>
@@ -416,7 +427,8 @@ export default function Manager({me}){
         </form>}
         {panel==='team'&&team.map(u=><button key={u.id} onClick={()=>narrow({agent:u.id},true)}><Avatar name={u.name}/>{u.name} · {u.online?'онлайн':'не в сети'} · активных: {u.load}</button>)}
         {panel==='tasks'&&(!tasks.length?<p>Нет открытых задач</p>:tasks.map(t=><button key={t.id} onClick={()=>{select(t.ticket_id);screen('info')}}>#{t.ticket_id} · {t.text}</button>))}
-        {panel==='profile'&&<><p>{me.username} · {me.email}</p>
+        {panel==='profile'&&<><p>{lead?'Главный менеджер':'Менеджер'} · {me.username}</p>
+          {lead&&<button onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}
           {lead&&overview&&<button disabled={busy} onClick={setAI}><Sparkles/>{overview.enabled?'Отключить':'Включить'} автоответы ИИ для пользователей</button>}<button onClick={leave}><LogOut/>Выйти</button></>}
         {panel==='more'&&chat&&<>
           <p>#{id} · {chat.title}</p>
