@@ -1,10 +1,7 @@
 """Chat-first interface over existing tickets; no parallel conversation store."""
 import logging
 import threading
-from datetime import timedelta
-from uuid import uuid4
 
-from django.contrib.auth import get_user_model
 from django.db import transaction, close_old_connections
 from django.db.models import OuterRef, Subquery, F, Q, Case, When, Value
 from django.db.models.functions import Coalesce
@@ -13,10 +10,9 @@ from django.utils import timezone
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework.throttling import UserRateThrottle
 
 from .ai_service import generate_ai_response, NO_ANSWER
 from .models import Category, Ticket, Comment
@@ -24,11 +20,6 @@ from .models import Category, Ticket, Comment
 logger = logging.getLogger(__name__)
 FINAL = ('closed', 'resolved')
 slots = threading.BoundedSemaphore(6)
-
-
-class GuestLimit(AnonRateThrottle):
-    rate = '12/hour'
-    scope = 'new-chat-guest'
 
 
 class MessageLimit(UserRateThrottle):
@@ -105,10 +96,7 @@ class ChatViewSet(viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_throttles(self):
-        return [GuestLimit(), MessageLimit()] if self.request.method == 'POST' else []
-
-    def get_permissions(self):
-        return [AllowAny()] if self.action == 'create' else super().get_permissions()
+        return [MessageLimit()] if self.request.method == 'POST' else []
 
     def get_queryset(self):
         chats = Ticket.objects.all()
@@ -163,12 +151,6 @@ class ChatViewSet(viewsets.GenericViewSet):
         form.is_valid(raise_exception=True)
         data = form.validated_data
         user = request.user
-        credentials = {}
-        if not user.is_authenticated:
-            user = get_user_model().objects.create_user(username='guest_' + uuid4().hex, password=None)
-            refresh = RefreshToken.for_user(user)
-            refresh.set_exp(lifetime=timedelta(days=30))
-            credentials = dict(access=str(refresh.access_token), refresh=str(refresh))
         if user.role != 'user':
             raise PermissionDenied()
         category = Category.objects.order_by('pk').first() or Category.objects.create(name='Поддержка')
@@ -176,7 +158,7 @@ class ChatViewSet(viewsets.GenericViewSet):
         ticket = Ticket.objects.create(author=user, category=category, title=' '.join(text.split())[:90],
                                        description=text, ai_enabled=not data['direct'])
         item = post(ticket, user, text)
-        return Response(dict(**summary(ticket), messages=[item], more=False, **credentials), status=201)
+        return Response(dict(**summary(ticket), messages=[item], more=False), status=201)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic

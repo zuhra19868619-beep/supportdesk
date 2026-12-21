@@ -1,32 +1,27 @@
 const storage = localStorage
-const guest = !storage.access
-const prefix = guest ? 'visitor_' : ''
-const key = name => prefix + name
-export const signedIn = !guest
-export const hasSession = () => !!storage.getItem(key('access'))
+export const signedIn = !!storage.getItem('access')
 
-export function save(tokens, visitor = false) {
-  const p = visitor ? 'visitor_' : ''
-  storage.setItem(p + 'refresh', tokens.refresh)
-  storage.setItem(p + 'access', tokens.access)
+export function save(tokens) {
+  storage.setItem('access', tokens.access)
+  storage.setItem('refresh', tokens.refresh)
 }
 
 export function leave() {
-  for (const name of ['access', 'refresh', 'active']) storage.removeItem(key(name))
+  for (const name of ['access', 'refresh', 'active']) storage.removeItem(name)
   location.reload()
 }
 
 export function remember(id) {
-  storage.setItem(key('active'), String(id))
+  storage.setItem('active', String(id))
 }
 
 export function remembered() {
-  return Number(storage.getItem(key('active'))) || 0
+  return Number(storage.getItem('active')) || 0
 }
 
 let refreshing
 async function renew() {
-  const refresh = storage.getItem(key('refresh'))
+  const refresh = storage.getItem('refresh')
   if (!refresh) return leave()
   const response = await fetch('/api/token/refresh/', {
     method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({refresh}),
@@ -34,23 +29,23 @@ async function renew() {
   if (response.status === 401 || response.status === 400) return leave()
   if (!response.ok) throw Error('Сервер не отвечает. Повторите позже.')
   const data = await response.json()
-  if (storage.getItem(key('refresh')) !== refresh) throw Error('Сессия изменилась')
-  save({access:data.access, refresh:data.refresh || refresh}, guest)
+  if (storage.getItem('refresh') !== refresh) throw Error('Сессия изменилась')
+  save({access:data.access, refresh:data.refresh || refresh})
 }
 
 export async function api(path, options = {}) {
   const open = ['/register/', '/token/'].includes(path)
-  const access = open ? null : storage.getItem(key('access'))
+  const access = open ? null : storage.getItem('access')
   const run = token => fetch('/api' + path, {
     ...options, headers: {'Content-Type': 'application/json', ...(token && {Authorization:'Bearer ' + token})},
   }).catch(() => {throw Error('Нет связи с сервером. Проверьте интернет.')})
   let res = await run(access)
   if (res.status === 401 && access) {
-    if (storage.getItem(key('access')) === access) {
+    if (storage.getItem('access') === access) {
       refreshing ??= renew().finally(() => { refreshing = null })
       await refreshing
     }
-    const next = storage.getItem(key('access'))
+    const next = storage.getItem('access')
     if (!next) throw Error('Сессия завершена')
     res = await run(next)
     if (res.status === 401) return leave()

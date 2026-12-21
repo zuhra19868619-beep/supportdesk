@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
-import {api, post, signedIn, save, hasSession, remember, remembered, leave} from './api'
+import {api, post, signedIn, remember, remembered, leave} from './api'
 import {Icon, Bot} from './Visual'
 import Auth from './Auth'
 import Knowledge from './Knowledge'
@@ -19,8 +19,7 @@ function Action({name,label,...props}) {
 
 export default function App() {
   const [theme,themeSet] = useState(localStorage.getItem('supportdesk-theme') === 'dark' ? 'dark':'light')
-  const [me,profile] = useState(signedIn ? null : {role:'user',username:'Гость'})
-  const [auth,login] = useState(false)
+  const [me,profile] = useState(null)
   const [menu,drawer] = useState(false)
   const [id,activate] = useState(remembered)
   const [chat,show] = useState(null)
@@ -51,8 +50,8 @@ export default function App() {
   const refreshNow = () => bump(n=>n+1)
 
   useEffect(()=>{
-    const escape=e=>{if(e.key==='Escape' && !document.querySelector('dialog[open]')){drawer(false);login(false)}}
-    const storage=e=>{if(['refresh','visitor_refresh'].includes(e.key)) location.reload()}
+    const escape=e=>{if(e.key==='Escape' && !document.querySelector('dialog[open]')){drawer(false)}}
+    const storage=e=>{if(e.key==='refresh') location.reload()}
     window.addEventListener('keydown',escape)
     window.addEventListener('storage',storage)
     return ()=>{window.removeEventListener('keydown',escape);window.removeEventListener('storage',storage)}
@@ -69,7 +68,7 @@ export default function App() {
   },[me,refresh])
 
   useEffect(()=>{
-    if(!me || !hasSession()) return
+    if(!me) return
     let alive=true, timer
     async function poll() {
       try {
@@ -108,6 +107,7 @@ export default function App() {
     return ()=>{alive=false;clearTimeout(timer)}
   },[id,me,refresh])
 
+  const streamVisible = Boolean(me && (id ? chat : !manager))
   useLayoutEffect(()=>{
     const el=feed.current
     if(!el) return
@@ -116,7 +116,7 @@ export default function App() {
     })
     observer.observe(el)
     return ()=>observer.disconnect()
-  },[id,!!chat,!!me,manager])
+  },[id,streamVisible])
 
   useLayoutEffect(()=>{
     if(feed.current && stick.current) feed.current.scrollTop=feed.current.scrollHeight
@@ -162,7 +162,6 @@ export default function App() {
     try {
       if(!id){
         const data=await post('/chats/',{text:text.trim(),direct})
-        if(data.access)save(data,true)
         remember(data.id);activate(data.id);show(data)
         paginate(1);find('')
       } else {
@@ -184,6 +183,13 @@ export default function App() {
     }catch(e){warn(e.message)}
     finally{lock(false)}
   }
+
+  if(!signedIn) return <Auth theme={theme}/>
+  if(!me) return <div className={'desk entry '+theme}><section className="auth">
+    {error ? <><p role="alert">{error}</p>
+      <button className="text" onClick={()=>{warn('');refreshNow()}}>Повторить</button>
+      <button className="text" onClick={leave}>Выйти</button></> : 'Открываем аккаунт…'}
+  </section></div>
 
   const agentButton = <button className="outline" disabled={busy} onClick={()=>route('manager')}><Icon name="agent"/>Связаться с менеджером</button>
   const newButton = <button className="primary" disabled={busy} onClick={()=>select()}><Icon name="plus"/>Новый чат</button>
@@ -212,10 +218,8 @@ export default function App() {
         <Action name="back" label="Предыдущая" disabled={!list.previous} onClick={()=>paginate(page-1)}/>
         {page}<Action name="arrow" label="Следующая" disabled={!list.next} onClick={()=>paginate(page+1)}/></div>}
       <footer>
-        {!signedIn && <small>Гостевые чаты доступны только в этом браузере.</small>}
         <div className="account">
-          {signedIn ? <><span>{me?.username || 'Аккаунт'}</span><Action name="exit" label="Выйти" onClick={leave}/></> :
-          <button onClick={()=>{drawer(false);login(true)}}><Icon name="user"/>Войти</button>}
+          <span>{me.username}</span><Action name="exit" label="Выйти" onClick={leave}/>
           <Action name={theme==='light'?'night':'day'} label="Сменить тему" onClick={()=>{
             const next=theme==='dark'?'light':'dark'
             localStorage.setItem('supportdesk-theme',next);themeSet(next)
@@ -245,7 +249,7 @@ export default function App() {
         </select>}
       </header>
       {(error || offline) && <div className="notice" role="alert">{error || 'Нет связи. Пробуем снова…'}<button onClick={()=>{warn('');refreshNow()}}>Повторить загрузку</button></div>}
-      {(!me || id && !chat) ? <div className="middle">Загрузка чата…</div> : manager&&!id ?
+      {(id && !chat) ? <div className="middle">Загрузка чата…</div> : manager&&!id ?
         <div className="middle"><Icon name="chat" size={36}/><h2>Обращения клиентов</h2>
           <p>Откройте диалог, чтобы увидеть историю и ответить.</p>
           <button className="primary" onClick={()=>{if(list.results[0])select(list.results[0].id);else {changeMode('all');drawer(true)}}}>{list.results.length?'Открыть первое обращение':'Все обращения'}</button>
@@ -296,6 +300,5 @@ export default function App() {
         </div>
       </>}
     </main>
-    {auth&&<Auth close={()=>login(false)}/>}
   </div>
 }

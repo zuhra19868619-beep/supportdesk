@@ -2,6 +2,7 @@ from unittest.mock import patch
 from rest_framework.test import APITestCase
 from django.core.cache import cache
 from users.models import User
+from rest_framework_simplejwt.tokens import RefreshToken
 from .models import Ticket, Comment
 
 
@@ -10,22 +11,49 @@ class ChatTests(APITestCase):
         cache.clear()
         self.agent = User.objects.create_user(username='agent',role='manager')
         self.url='/api/chats/'
+        self.register('customer')
+
+    def register(self, name):
+        result = self.client.post('/api/register/', {
+            'username': name, 'email': name+'@example.org', 'password': 'only-for-tests',
+            'role': 'manager', 'manager_code': '13579024',
+        }, format='json')
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.data['role'], 'user')
+        self.assertNotIn('password', result.data)
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer '+result.data['access'])
+        self.assertEqual(self.client.get('/api/me/').data['role'], 'user')
+
+    def test_registration_required(self):
+        self.client.credentials()
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        self.assertEqual(self.client.post(self.url, {'text':'hello'}).status_code, 401)
+        self.assertFalse(Ticket.objects.exists())
+        self.assertEqual(User.objects.count(), 2)
+
+    def test_old_guest_cannot_chat(self):
+        visitor = User.objects.create_user(username='guest_demo', password=None)
+        token = RefreshToken.for_user(visitor)
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer '+str(token.access_token))
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+        self.assertEqual(self.client.post(self.url, {'text':'hello'}).status_code, 401)
+        self.assertEqual(self.client.get('/api/tickets/').status_code, 401)
+
 
     def start(self, direct=False):
         with patch('tickets.chats.schedule') as queue, self.captureOnCommitCallbacks(execute=True):
             response=self.client.post(self.url, {'text':'Когда доставка?', 'direct':direct}, format='json')
             self.assertEqual(response.status_code,201,response.content)
         self.assertEqual(queue.call_count, int(not direct))
-        if 'access' in response.data:
-            self.client.credentials(HTTP_AUTHORIZATION='Bearer '+response.data['access'])
+        self.assertNotIn('access', response.data)
         return self.url + str(response.data['id']) + '/'
 
     def test_isolation(self):
-        self.assertEqual(self.client.get(self.url).status_code,401)
         first=self.start()
         self.start(True)
         self.assertEqual(self.client.get(self.url).data['count'],2)
         self.client.credentials()
+        self.register('other')
         self.start()
         self.assertEqual(self.client.get(first).status_code,404)
         self.assertEqual(self.client.post(first+'send/',{'text':'hello'}).status_code,404)
