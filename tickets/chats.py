@@ -1,0 +1,217 @@
+"""Chat-first interface over existing tickets; no parallel conversation store."""
+import logging
+import threading
+from datetime import timedelta
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.db import transaction, close_old_connections
+from django.db.models import OuterRef, Subquery, F, Q, Case, When, Value
+from django.db.models.functions import Coalesce
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import serializers, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from .ai_service import generate_ai_response, NO_ANSWER
+from .models import Category, Ticket, Comment
+
+logger = logging.getLogger(__name__)
+FINAL = ('closed', 'resolved')
+slots = threading.BoundedSemaphore(6)
+
+
+class GuestLimit(AnonRateThrottle):
+    rate = '12/hour'
+    scope = 'new-chat-guest'
+
+
+class MessageLimit(UserRateThrottle):
+    rate = '30/min'
+    scope = 'chat-send'
+
+
+class NewMessage(serializers.Serializer):
+    text = serializers.CharField(max_length=3000)
+    direct = serializers.BooleanField(default=False)
+
+
+def label(user):
+    return 'Гость' if not user.has_usable_password() else user.username
+
+
+def summary(ticket):
+    return dict(id=ticket.pk, title=ticket.title, status=ticket.status,
+                ai=ticket.ai_enabled, owner=label(ticket.author),
+                at=getattr(ticket, 'activity', ticket.updated_at),
+                last=getattr(ticket, 'last', None) or ticket.description,
+                waiting=getattr(ticket, 'waiting', False))
+
+
+def message(item):
+    role = ('ai' if item.is_ai else 'system' if item.author_id is None
+            else 'manager' if item.author.role == 'manager' else 'user')
+    return dict(id=item.pk, role=role, text=item.text, at=item.created_at)
+
+
+def reply(ticket_id, question_id, text):
+    try:
+        close_old_connections()
+        try:
+            result = generate_ai_response([{'role': 'user', 'content': text}])
+        except Exception:
+            logger.exception('Could not generate chat response')
+            result = NO_ANSWER
+        with transaction.atomic():
+            ticket = Ticket.objects.select_for_update().filter(pk=ticket_id, ai_enabled=True).first()
+            if (not ticket or ticket.status in FINAL or
+                    ticket.comments.filter(pk__gt=question_id).exists()):
+                return
+            ticket.comments.create(text=result or NO_ANSWER, is_ai=True)
+            ticket.save(update_fields=['updated_at'])
+    finally:
+        close_old_connections()
+        slots.release()
+
+
+def schedule(item):
+    if slots.acquire(blocking=False):
+        try:
+            threading.Thread(target=reply, args=(item.ticket_id, item.pk, item.text), daemon=True).start()
+            return
+        except RuntimeError:
+            slots.release()
+    if Ticket.objects.filter(pk=item.ticket_id, ai_enabled=True).exclude(status__in=FINAL).exists():
+        item.ticket.comments.create(is_ai=True, text=NO_ANSWER)
+
+
+def post(ticket, user, text):
+    if user.role == 'manager':
+        ticket.ai_enabled = False
+        ticket.status = 'in_progress'
+    item = ticket.comments.create(author=user, text=text)
+    ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
+    if ticket.ai_enabled:
+        transaction.on_commit(lambda: schedule(item))
+    return message(item)
+
+
+class ChatViewSet(viewsets.GenericViewSet):
+    permission_classes = [IsAuthenticated]
+
+    def get_throttles(self):
+        return [GuestLimit(), MessageLimit()] if self.request.method == 'POST' else []
+
+    def get_permissions(self):
+        return [AllowAny()] if self.action == 'create' else super().get_permissions()
+
+    def get_queryset(self):
+        chats = Ticket.objects.all()
+        if self.request.user.role != 'manager':
+            chats = chats.filter(author=self.request.user)
+        return chats
+
+    def list(self, request):
+        latest = Comment.objects.filter(ticket_id=OuterRef('pk')).order_by('-pk')
+        chats = self.get_queryset().select_related('author').annotate(
+            last=Subquery(latest.values('text')[:1]),
+            last_author=Subquery(latest.values('author_id')[:1]),
+            activity=Coalesce(Subquery(latest.values('created_at')[:1]), 'updated_at'),
+            waiting=Case(When(Q(ai_enabled=False) & ~Q(status__in=FINAL) &
+                              (Q(status='new') | Q(last_author=F('author_id'))),
+                              then=Value(True)), default=Value(False)),
+        )
+        if request.user.role == 'manager':
+            mode = request.query_params.get('mode')
+            if mode == 'queue':
+                chats = chats.filter(ai_enabled=False).exclude(status__in=FINAL)
+            elif mode == 'ai':
+                chats = chats.filter(ai_enabled=True).exclude(status__in=FINAL)
+            elif mode == 'done':
+                chats = chats.filter(status__in=FINAL)
+        q = request.query_params.get('q', '').strip()[:120]
+        if q:
+            condition = Q(title__icontains=q) | Q(description__icontains=q)
+            if q.isascii() and q.isdigit() and len(q) < 18:
+                condition |= Q(pk=int(q))
+            chats = chats.filter(condition)
+        order = ['-waiting'] if request.user.role == 'manager' else []
+        page = self.paginate_queryset(chats.order_by(*order, '-activity', '-pk'))
+        return self.get_paginated_response([summary(t) for t in page])
+
+    def retrieve(self, request, pk=None):
+        ticket = self.get_object()
+        rows = ticket.comments.select_related('author')
+        before = request.query_params.get('before')
+        if before:
+            rows = rows.filter(pk__lt=serializers.IntegerField(min_value=1).run_validation(before))
+        batch = list(rows.order_by('-pk')[:61])
+        if request.user.role == 'manager' and batch:
+            ticket.comments.filter(pk__in=[c.pk for c in batch[:60]], author=ticket.author,
+                                   read_by_manager_at__isnull=True).update(read_by_manager_at=timezone.now())
+        return Response(dict(**summary(ticket), description=ticket.description,
+                             messages=[message(c) for c in reversed(batch[:60])], more=len(batch) > 60))
+
+    @transaction.atomic
+    def create(self, request):
+        form = NewMessage(data=request.data)
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+        user = request.user
+        credentials = {}
+        if not user.is_authenticated:
+            user = get_user_model().objects.create_user(username='guest_' + uuid4().hex, password=None)
+            refresh = RefreshToken.for_user(user)
+            refresh.set_exp(lifetime=timedelta(days=30))
+            credentials = dict(access=str(refresh.access_token), refresh=str(refresh))
+        if user.role != 'user':
+            raise PermissionDenied()
+        category = Category.objects.order_by('pk').first() or Category.objects.create(name='Поддержка')
+        text = data['text']
+        ticket = Ticket.objects.create(author=user, category=category, title=' '.join(text.split())[:90],
+                                       description=text, ai_enabled=not data['direct'])
+        item = post(ticket, user, text)
+        return Response(dict(**summary(ticket), messages=[item], more=False, **credentials), status=201)
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def send(self, request, pk=None):
+        ticket = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        if ticket.status in FINAL:
+            raise ValidationError({'detail': 'Чат завершён. Начните новый чат.'})
+        form = NewMessage(data=request.data)
+        form.is_valid(raise_exception=True)
+        return Response(post(ticket, request.user, form.validated_data['text']), status=201)
+
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def route(self, request, pk=None):
+        ticket = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        mode = request.data.get('mode')
+        manager = request.user.role == 'manager'
+        if not manager and (mode != 'manager' or ticket.status in FINAL):
+            raise PermissionDenied()
+        if mode == 'manager':
+            if not ticket.ai_enabled and ticket.status not in FINAL and not manager:
+                return Response(summary(ticket))
+            ticket.ai_enabled = False
+            ticket.status = 'in_progress' if manager else 'new'
+            note = 'Менеджер подключился к чату' if manager else 'Обращение передано менеджеру'
+        elif mode == 'ai':
+            ticket.ai_enabled = True
+            ticket.status = 'new'
+            note = 'К чату подключён ИИ-помощник'
+        elif mode in FINAL:
+            ticket.status = mode
+            ticket.ai_enabled = False
+            note = 'Обращение решено' if mode == 'resolved' else 'Чат закрыт'
+        else:
+            raise ValidationError({'detail': 'Неизвестное действие'})
+        ticket.save(update_fields=['ai_enabled', 'status', 'updated_at'])
+        ticket.comments.create(text=note)
+        return Response(summary(ticket))

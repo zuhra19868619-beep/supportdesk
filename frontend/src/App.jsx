@@ -1,1148 +1,301 @@
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
+import {api, post, signedIn, save, hasSession, remember, remembered, leave} from './api'
+import {Icon, Bot} from './Visual'
+import Auth from './Auth'
 import Knowledge from './Knowledge'
-import { useEffect, useState, useRef } from 'react'
 import './App.css'
 
-const API = '/api'
-
-function App() {
-
-    const [theme, setTheme] = useState(
-    () => localStorage.getItem('supportdesk-theme') || 'dark'
-  )
-
-  useEffect(() => {
-    localStorage.setItem('supportdesk-theme', theme)
-  }, [theme])
-  const [mode, setMode] = useState('user')
-  const [authMode, setAuthMode] = useState('login')
-  const [challenge, setChallenge] = useState('')
-  const [code, setCode] = useState('')
-  const [repeat, setRepeat] = useState('')
-
-  function resetCode() {
-    setChallenge('')
-    setCode('')
-    setRepeat('')
-  }
-
-  const [username, setUsername] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-
-  const [access, setAccess] = useState(
-    localStorage.getItem('access') || ''
-  )
-
-  const [tickets, setTickets] = useState([])
-  const [categories, setCategories] = useState([])
-
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [category, setCategory] = useState('')
-
-  const [selectedTicket, setSelectedTicket] = useState(null)
-  const [comments, setComments] = useState([])
-  const [commentText, setCommentText] = useState('')
-  const [commentsLoading, setCommentsLoading] = useState(false)
-  const messagesEndRef = useRef(null)
-  useEffect(() => {
-  messagesEndRef.current?.scrollIntoView({
-    behavior: 'smooth',
-    block: 'end'
-  })
-}, [comments.length, selectedTicket?.id])
- 
-
-  const [error, setError] = useState('')
-  const [message, setMessage] = useState('')
-  const [loading, setLoading] = useState(false)
-
-  const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [showCreateForm, setShowCreateForm] = useState(false)
-
-  const isManager = mode === 'manager'
-
-  // ВОССТАНОВЛЕНИЕ ПРОФИЛЯ ПО JWT
-    // ВОССТАНОВЛЕНИЕ ПРОФИЛЯ ПО JWT
-useEffect(() => {
-    if (!access) {
-        setUsername('');
-        setMode('user');
-        return;
-    }
-
-    let cancelled = false;
-
-    async function restoreProfile() {
-        try {
-            const profile = await request('/me/');
-
-            if (cancelled) return;
-
-            setUsername(profile.username || '');
-            setMode(profile.role === 'manager' ? 'manager' : 'user');
-        } catch (error) {
-            if (!cancelled) {
-                console.error('Ошибка восстановления профиля:', error);
-            }
-        }
-    }
-
-    restoreProfile();
-
-    return () => {
-        cancelled = true;
-    };
-}, [access]);
-  // API REQUEST
-
-  async function request(url, options = {}) {
-    const makeRequest = (token) => {
-      return fetch(`${API}${url}`, {
-        ...options,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...(options.headers || {}),
-        },
-      })
-    }
-
-    const publicAuth = url === '/register/' || url === '/token/'
-    const currentAccess = publicAuth ? null : localStorage.getItem('access')
-
-    let response = await makeRequest(currentAccess)
-
-    if (
-      response.status === 401 &&
-      url !== '/token/refresh/' &&
-      !publicAuth
-    ) {
-      const refresh = localStorage.getItem('refresh')
-
-      if (!refresh) {
-        logout()
-        throw new Error('Сессия истекла. Войдите снова.')
-      }
-
-      const refreshResponse = await fetch(`${API}/token/refresh/`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ refresh }),
-      })
-
-      const refreshData = await refreshResponse.json().catch(() => ({}))
-
-      if (!refreshResponse.ok) {
-        logout()
-        throw new Error('Сессия истекла. Войдите снова.')
-      }
-
-      const newAccess = refreshData.access
-
-      if (localStorage.getItem('refresh') !== refresh) throw new Error('Сессия изменилась.')
-      response = await makeRequest(newAccess)
-      if (response.status === 401) {
-        logout()
-        throw new Error('Войдите заново, чтобы подтвердить доступ.')
-      }
-      if (localStorage.getItem('refresh') !== refresh) throw new Error('Сессия изменилась.')
-      localStorage.setItem('access', newAccess)
-      setAccess(newAccess)
-
-      if (refreshData.refresh) {
-        localStorage.setItem('refresh', refreshData.refresh)
-      }
-    }
-
-    const data = await response.json().catch(() => ({}))
-
-    if (!response.ok) {
-      throw new Error(
-        data.detail ||
-        Object.values(data).flat().join(' ') ||
-        'Ошибка запроса'
-      )
-    }
-
-    return data
-  }
-
-  // LOAD DATA
-
-  async function loadTickets() {
-    try {
-      const data = await request('/tickets/')
-      setTickets(data.results || data)
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  async function loadCategories() {
-  try {
-    const data = await request('/categories/')
-    const list = data.results || data
-
-
-
-    setCategories(list)
-
-    if (list.length) {
-      setCategory(String(list[0].id))
-    } else {
-      setError('В базе данных пока нет категорий обращений.')
-    }
-  } catch (err) {
-    console.error('Ошибка загрузки категорий:', err)
-    setError(`Не удалось загрузить категории: ${err.message}`)
-  }
+const done = chat => ['closed','resolved'].includes(chat?.status)
+const time = at => new Date(at).toLocaleTimeString('ru', {hour:'2-digit',minute:'2-digit'})
+const day = at => new Date(at).toLocaleDateString('ru',{day:'numeric',month:'short'})
+const modes = {queue:'Менеджеру',ai:'ИИ',done:'Архив',all:'Все'}
+function merge(a,b) {
+  const map = new Map([...a,...b].map(m=>[m.id,m]))
+  return [...map.values()].sort((x,y)=>x.id-y.id)
+}
+function Action({name,label,...props}) {
+  return <button className="square" title={label} aria-label={label} {...props}><Icon name={name}/></button>
 }
 
-  useEffect(() => {
-    if (!access) return
+export default function App() {
+  const [theme,themeSet] = useState(localStorage.getItem('supportdesk-theme') === 'dark' ? 'dark':'light')
+  const [me,profile] = useState(signedIn ? null : {role:'user',username:'Гость'})
+  const [auth,login] = useState(false)
+  const [menu,drawer] = useState(false)
+  const [id,activate] = useState(remembered)
+  const [chat,show] = useState(null)
+  const [direct,contact] = useState(false)
+  const [page,paginate] = useState(1)
+  const [mode,filter] = useState('queue')
+  const [search,find] = useState('')
+  const [query,apply] = useState('')
+  const [list,update] = useState({results:[],count:0})
+  const [drafts,write] = useState({})
+  const [busy,lock] = useState(false)
+  const [error,warn] = useState('')
+  const [offline,failed] = useState(false)
+  const [refresh,bump] = useState(0)
+  const [help,hint] = useState(false)
+  const input = useRef(null)
+  const feed = useRef(null)
+  const stick = useRef(true)
+  const manager = me?.role === 'manager'
+  const key = id || (direct ? 'direct':'new')
+  const text = drafts[key] || ''
+  const messages = chat?.messages || []
+  const last = messages.at(-1)
+  const human = chat ? !chat.ai : direct
+  const closed = done(chat)
+  const pending = chat?.ai && last?.role === 'user' && !closed
+  const [now,setNow] = useState(Date.now)
+  const refreshNow = () => bump(n=>n+1)
 
-    loadTickets()
-    loadCategories()
-    const timer = setInterval(loadTickets, 3000)
-    return () => clearInterval(timer)
-  }, [access])
+  useEffect(()=>{
+    const escape=e=>{if(e.key==='Escape' && !document.querySelector('dialog[open]')){drawer(false);login(false)}}
+    const storage=e=>{if(['refresh','visitor_refresh'].includes(e.key)) location.reload()}
+    window.addEventListener('keydown',escape)
+    window.addEventListener('storage',storage)
+    return ()=>{window.removeEventListener('keydown',escape);window.removeEventListener('storage',storage)}
+  },[])
+  useEffect(()=>{
+    const timer=setTimeout(()=>apply(search),250)
+    return ()=>clearTimeout(timer)
+  },[search])
+  useEffect(()=>{
+    if(me || !signedIn) return
+    let current=true
+    api('/me/').then(data=>{if(current)profile(data)}).catch(e=>{if(current)warn(e.message)})
+    return ()=>{current=false}
+  },[me,refresh])
 
-  // AUTHORIZATION
+  useEffect(()=>{
+    if(!me || !hasSession()) return
+    let alive=true, timer
+    async function poll() {
+      try {
+        const params=new URLSearchParams({page,mode:manager ? mode:'all',q:query})
+        const data=await api('/chats/?'+params)
+        if(alive){update(data);setNow(Date.now());failed(false)}
+      } catch(e) {
+        if(alive && e.status===404 && page>1) paginate(1)
+        else if(alive) failed(true)
+      } finally { if(alive)timer=setTimeout(poll,document.hidden ? 18000 : 5200) }
+    }
+    poll()
+    return ()=>{alive=false;clearTimeout(timer)}
+  },[me,manager,page,mode,query,refresh])
 
-  async function handleAuth(event) {
-    event.preventDefault()
-    if (loading) return
-
-    setError('')
-    setMessage('')
-    setLoading(true)
-    let registered = false
-
-    try {
-      let login = username.trim()
-      if (authMode === 'register') {
-        const account = await request('/register/', {
-          method: 'POST',
-          body: JSON.stringify({ username: login, email, password }),
+  useEffect(()=>{
+    if(!id || !me) return
+    let alive=true,timer
+    async function poll() {
+      try {
+        const data=await api('/chats/'+id+'/')
+        if(!alive)return
+        show(old=>{
+          if(!old || old.id!==id) return data
+          return {...data, messages:merge(old.messages,data.messages),
+            more:old.messages.length ? old.more && data.more : data.more}
         })
-        registered = true
-        login = account.username || login
-        setUsername(login)
-      }
+        failed(false)
+      } catch(e) {
+        if(!alive)return
+        if(e.status===404){activate(0);remember(0);show(null)}
+        else failed(true)
+      } finally { if(alive)timer=setTimeout(poll,document.hidden ? 15000:2300) }
+    }
+    poll()
+    return ()=>{alive=false;clearTimeout(timer)}
+  },[id,me,refresh])
 
-      const data = await request('/token/', {
-        method: 'POST',
-        body: JSON.stringify({
-          username: login, password,
-          ...(challenge && { manager_code: code }),
-          ...(challenge === 'setup' && { confirm_code: repeat }),
-        }),
-      })
-      if (data.challenge) {
-        setChallenge(data.challenge)
-        return
-      }
-      resetCode()
-      if (!data.access || !data.refresh) {
-        throw new Error('Не удалось начать сессию.')
-      }
+  useLayoutEffect(()=>{
+    const el=feed.current
+    if(!el) return
+    const observer=new ResizeObserver(()=>{
+      if(stick.current) el.scrollTop=el.scrollHeight
+    })
+    observer.observe(el)
+    return ()=>observer.disconnect()
+  },[id,!!chat,!!me,manager])
 
-      localStorage.setItem('refresh', data.refresh)
-      localStorage.setItem('access', data.access)
-      setPassword('')
-      setMode(data.role === 'manager' ? 'manager' : 'user')
-      setAccess(data.access)
-    } catch (err) {
-      if (registered) {
-        setAuthMode('login')
-        setError('Аккаунт создан, но автоматический вход не удался. Повторите вход.')
+  useLayoutEffect(()=>{
+    if(feed.current && stick.current) feed.current.scrollTop=feed.current.scrollHeight
+  },[id,last?.id,help])
+  useLayoutEffect(()=>{
+    if(input.current){
+      input.current.style.height='auto'
+      input.current.style.height=Math.min(input.current.scrollHeight,128)+'px'
+    }
+  },[text,closed,id,me])
+
+  function select(next=0,toManager=false) {
+    if(busy)return
+    drawer(false);warn('');hint(false)
+    if(next!==id)show(null)
+    stick.current=true
+    remember(next);activate(next);contact(toManager)
+    if(!next) {find('');paginate(1)}
+    if(window.innerWidth>760) input.current?.focus()
+  }
+  function changeMode(value) {
+    paginate(1);filter(value);find('')
+  }
+  async function route(value) {
+    if(busy)return
+    drawer(false)
+    if(!id || closed && !manager) return select(0,true)
+    if(!manager && human){input.current?.focus();return}
+    lock(true);warn('')
+    try {
+      const data=await post('/chats/'+id+'/route/',{mode:value})
+      show(old=>({...old,...data}))
+      if(manager)changeMode(value==='ai'?'ai':done(data)?'done':'queue')
+      stick.current=true
+      refreshNow()
+    } catch(e){warn(e.message)}
+    finally{lock(false)}
+  }
+  async function send(event) {
+    event.preventDefault()
+    if(!text.trim() || busy || closed || (id&&!chat))return
+    lock(true);warn('');stick.current=true
+    try {
+      if(!id){
+        const data=await post('/chats/',{text:text.trim(),direct})
+        if(data.access)save(data,true)
+        remember(data.id);activate(data.id);show(data)
+        paginate(1);find('')
       } else {
-        setError(err.message)
+        const item=await post('/chats/'+id+'/send/',{text:text.trim()})
+        show(old=>({...old,messages:merge(old.messages,[item]),...(manager?{ai:false,status:'in_progress'}:{})}))
+        if(manager && mode==='ai')changeMode('queue')
       }
-    } finally {
-      setLoading(false)
-    }
+      write(old=>({...old,[key]:''}));refreshNow()
+    } catch(e){warn(e.message)}
+    finally{lock(false)}
+  }
+  async function older(){
+    const node=feed.current, height=node.scrollHeight
+    lock(true)
+    try{
+      const data=await api('/chats/'+id+'/?before='+messages[0].id)
+      show(old=>({...old,more:data.more,messages:merge(data.messages,old.messages)}))
+      requestAnimationFrame(()=>{node.scrollTop+=node.scrollHeight-height})
+    }catch(e){warn(e.message)}
+    finally{lock(false)}
   }
 
-  // CREATE TICKET
-
-  async function createTicket(event) {
-    event.preventDefault()
-    setError('')
-
-
-
-
-
-    try {
-      await request('/tickets/', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          description,
-          category: Number(category),
-        }),
-      })
-
-      setTitle('')
-      setDescription('')
-      setShowCreateForm(false)
-
-      await loadTickets()
-
-      setMessage('Заявка создана')
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  // CHANGE TICKET STATUS
-
-  async function changeStatus(ticket, status) {
-    setError('')
-
-    try {
-      await request(`/tickets/${ticket.id}/`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      })
-
-      await loadTickets()
-
-      if (selectedTicket?.id === ticket.id) {
-        setSelectedTicket({
-          ...selectedTicket,
-          status,
-        })
-      }
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  async function toggleAI(ticket) {
-  const newValue = !ticket.ai_enabled
-
-  try {
-    const updatedTicket = await request(`/tickets/${ticket.id}/`, {
-      method: 'PATCH',
-      body: JSON.stringify({ ai_enabled: newValue }),
-    })
-
-    setSelectedTicket(updatedTicket)
-
-    setTickets(prev =>
-      prev.map(item =>
-        item.id === updatedTicket.id ? updatedTicket : item
-      )
-    )
-  } catch (err) {
-    setError(err.message)
-  }
-}
-
-  // COMMENTS
-
-  async function loadComments(ticket, silent = false) {
-    if (!silent) setCommentsLoading(true)
-    setError('')
-
-    try {
-      const data = await request(
-        `/tickets/${ticket.id}/comments/`
-      )
-
-      const newComments = data.results || data
-
-
-      setComments(prev => {
-        if (JSON.stringify(prev) === JSON.stringify(newComments)) {
-          return prev
-        }
-
-        return newComments
-      })
-          } catch (err) {
-            setError(err.message)
-          } finally {
-          if (!silent) setCommentsLoading(false)
-          }
-          }
-        
-
-  useEffect(() => {
-    if (!access || !selectedTicket) return
-
-    const timer = setInterval(() => {
-      loadComments(selectedTicket, true)
-    }, 1500)
-
-    return () => clearInterval(timer)
-  }, [access, selectedTicket])
-
-  async function openTicket(ticket) {
-    setSelectedTicket(ticket)
-    setComments([])
-    setCommentText('')
-    setError('')
-
-    if (isManager && ticket.status === 'new') {
-        try {
-            const updatedTicket = await request(`/tickets/${ticket.id}/`, {
-                method: 'PATCH',
-                body: JSON.stringify({
-                    status: 'in_progress'
-                })
-            })
-
-            setSelectedTicket(updatedTicket)
-            await loadTickets()
-            await loadComments(updatedTicket)
-            return
-
-        } catch (error) {
-            setError(error.message)
-            return
-        }
-    }
-
-    await loadComments(ticket)
-}
-
-async function closeTicket() {
-  if (!selectedTicket || selectedTicket.status === 'closed') {
-    return
-  }
-
-  try {
-    const response = await fetch(`${API}/tickets/${selectedTicket.id}/`, {
-      method: 'PATCH',
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('access')}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ status: 'closed' }),
-    })
-
-    if (!response.ok) {
-      throw new Error('Не удалось закрыть обращение')
-    }
-
-    const updatedTicket = await response.json()
-
-    setSelectedTicket(updatedTicket)
-    await loadTickets()
-    await loadComments(updatedTicket)
-  } catch (err) {
-    setError(err.message)
-  }
-}
-
-  async function sendComment(event) {
-    event.preventDefault()
-
-    if (selectedTicket?.status === 'closed') {
-      setError('Обращение закрыто. Отправка сообщений недоступна.')
-        return
-    }
-
-    if (!selectedTicket || !commentText.trim()) {
-      return
-    }
-
-    setError('')
-
-    try {
-      await request(
-        `/tickets/${selectedTicket.id}/comments/`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            text: commentText.trim(),
-          }),
-        }
-      )
-
-      setCommentText('')
-
-      await loadComments(selectedTicket)
-      await loadTickets()
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  // LOGOUT
-
-  function logout() {
-    localStorage.removeItem('access')
-    localStorage.removeItem('refresh')
-    
-
-    resetCode()
-    setAccess('')
-    setAuthMode('login')
-    setMessage('')
-    setError('')
-    setTickets([])
-    setUsername('')
-    setMode('user')
-    setSelectedTicket(null)
-    setComments([])
-    setCommentText('')
-  }
-
-  // HELPERS
-
-  function getStatusLabel(status) {
-    const statuses = {
-    new: 'Не просмотрено',
-    in_progress: 'В работе',
-    resolved: 'Решена',
-    closed: 'Закрыто',
-}
-
-    return statuses[status] || status
-  }
-
-  const filteredTickets = tickets.filter(ticket => {
-    const query = search.toLowerCase()
-
-    const matchesSearch =
-        String(ticket.id).includes(query) ||
-        ticket.title?.toLowerCase().includes(query) ||
-        ticket.description?.toLowerCase().includes(query)
-
-    const matchesStatus =
-        statusFilter === 'all' || ticket.status === statusFilter
-
-    return matchesSearch && matchesStatus
-})
-
-  const selectedTicketFromList = selectedTicket
-    ? tickets.find(ticket => ticket.id === selectedTicket.id) || selectedTicket
-    : null
-
-  // LOGIN SCREEN
-
-  if (!access) {
-    return (
-      <main className="auth-page">
-        <section className="auth-card">
-
-          <div className="auth-brand">
-            <div className="auth-brand-icon">S</div>
-
-            <div>
-              <h1>
-                Support<span>Desk</span>
-              </h1>
-              <p>HELP CENTER</p>
-            </div>
-          </div>
-
-          <div className="auth-heading">
-            <span className="welcome-label">
-              SUPPORT SYSTEM
-            </span>
-
-            <h2>{challenge ? 'Код менеджера' : authMode === 'login' ? 'Вход' : 'Регистрация'}</h2>
-            <p>{challenge ? username : 'Система обработки обращений'}</p>
-          </div>
-
-          <form className="auth-form" onSubmit={handleAuth}>
-            {challenge ? <>
-              <p className="code-help">{challenge === 'setup'
-                ? 'Создайте личный код из 8 цифр. Он понадобится при каждом входе. Сохраните его в надёжном месте.'
-                : 'Введите личный код из 8 цифр.'}</p>
-              <label>{challenge === 'setup' ? 'Новый код' : 'Код'}
-                <input type="password" inputMode="numeric" pattern="[0-9]{8}" maxLength={8}
-                  autoComplete="off" value={code} onChange={e => setCode(e.target.value)} required/>
-              </label>
-              {challenge === 'setup' && <label>Повторите код
-                <input type="password" inputMode="numeric" pattern="[0-9]{8}" maxLength={8}
-                  autoComplete="off" value={repeat} onChange={e => setRepeat(e.target.value)} required/>
-              </label>}
-            </> : <>
-              <label>Имя пользователя
-                <input autoComplete="username" value={username} onChange={e => setUsername(e.target.value)}
-                  placeholder="Введите логин" required/>
-              </label>
-              {authMode === 'register' && <label>Email
-                <input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)}
-                  placeholder="name@example.com" required/>
-              </label>}
-              <label>Пароль
-                <input type="password" autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
-                  value={password} onChange={e => setPassword(e.target.value)} placeholder="Введите пароль"
-                  minLength={authMode === 'register' ? 8 : undefined} required/>
-              </label>
-            </>}
-
-            {error && (
-              <p className="auth-error">{error}</p>
-            )}
-
-            {message && (
-              <p className="auth-message">{message}</p>
-            )}
-
-            <button
-              className="submit-button"
-              disabled={loading}
-            >
-              {loading
-                ? 'Подождите...'
-                : authMode === 'register'
-                  ? 'Создать аккаунт и войти →'
-                  : 'Войти →'}
-            </button>
-          </form>
-            
-          <div className="auth-bottom-switch">
-            {!challenge && (authMode === 'login' ? 'Нет аккаунта?' : 'Уже есть аккаунт?')}
-            <button type="button" disabled={loading} onClick={() => {
-              if (challenge) resetCode()
-              else setAuthMode(authMode === 'login' ? 'register' : 'login')
-              setPassword('')
-              setError('')
-              setMessage('')
-            }}>
-              {challenge ? 'Назад к входу' : authMode === 'login' ? 'Зарегистрироваться' : 'Войти'}
-            </button>
-          </div>
-          <div className="auth-footer">
-            <span className="secure-dot" />
-            Доступ защищён авторизацией
-          </div>
-        </section>
-
-        <div className="page-footer">
-          © 2026 SupportDesk
-        </div>
-      </main>
-    )
-  }
-  // MAIN WORKSPACE
-
-  return (
-    <main className={`workspace ${isManager ? 'manager-workspace' : 'user-workspace'} theme-${theme}`}>
-
-      {/* HEADER */}
-
-      <header className="workspace-header">
-
-        <div className="workspace-brand">
-          <div className="workspace-logo">S</div>
-
-          <div>
-            <h1>
-              Support<span>Desk</span>
-            </h1>
-
-            <p>
-              {isManager
-                ? 'Панель менеджера'
-                : 'Центр поддержки'}
-            </p>
-          </div>
-        </div>
-
-        <div className="header-right">
-          {isManager && <Knowledge request={request} />}
-          <div className="account-info">
-            <div className="account-avatar">
-              {username ? username.charAt(0).toUpperCase() : 'U'}
-            </div>
-
-            <div>
-              <strong>{username || 'Пользователь'}</strong>
-              <span>{isManager ? 'Менеджер' : 'Пользователь'}</span>
-            </div>
-          </div>
-          
-          <button
-            type="button"
-            className="theme-toggle"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          >
-            {theme === 'dark' ? '☀️ ' : '🌙 '}
-          </button>
-
-          <button
-            className="logout-button"
-            onClick={logout}
-          >
-            Выйти
-          </button>
-        </div>
-
-      </header>
-
-      {/* NOTIFICATIONS */}
-
-      {(error || message) && (
-        <div className={`workspace-notice ${error ? 'error' : ''}`}>
-          <span>{error || message}</span>
-
-          <button
-            onClick={() => {
-              setError('')
-              setMessage('')
-            }}
-          >
-            ×
-          </button>
-        </div>
-      )}
-
-      {/* THREE COLUMN LAYOUT */}
-
-      <div className="workspace-layout">
-
-        {/* LEFT SIDEBAR */}
-
-        <aside className="tickets-sidebar">
-
-          <div className="sidebar-heading">
-            <div>
-              <span className="section-eyebrow">
-                WORKSPACE
-              </span>
-
-              <h2>Обращения</h2>
-            </div>
-
-            <span className="ticket-count">
-              {tickets.length}
-            </span>
-          </div>
-
-          {!isManager && (
-            <button
-              className="new-ticket-button"
-              onClick={() => setShowCreateForm(!showCreateForm)}
-            >
-              <span>＋</span>
-              Новое обращение
-            </button>
-          )}
-
-          {!isManager && showCreateForm && (
-            <form
-              className="create-ticket-panel"
-              onSubmit={createTicket}
-            >
-              <h3>Новое обращение</h3>
-
-              <input
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                placeholder="Тема обращения"
-                required
-              />
-
-              <textarea
-                value={description}
-                onChange={e => setDescription(e.target.value)}
-                placeholder="Опишите проблему"
-                required
-                rows={4}
-              />
-
-              <select
-                value={category}
-                onChange={e => setCategory(e.target.value)}
-                required
-              >
-                <option value="">Выберите тему обращения</option>
-
-                {categories.map(item => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                className="submit-button"
-                disabled={!categories.length}
-              >
-                Создать заявку
-              </button>
-            </form>
-          )}
-
-          <div className="ticket-search">
-            <span>⌕</span>
-
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Поиск обращений..."
-            />
-          </div>
-
-          <div className="tickets-list-heading">
-    <span>ОБРАЩЕНИЯ</span>
-
-    <select
-        value={statusFilter}
-        onChange={(e) => setStatusFilter(e.target.value)}
-        className="status-filter"
-    >
-        <option value="all">Все обращения</option>
-        <option value="new">Не просмотрено</option>
-        <option value="in_progress">В работе</option>
-        <option value="resolved">Решённые</option>
-        <option value="closed">Закрытые</option>
-    </select>
-
-    <button onClick={loadTickets}>
-        ↻
-    </button>
-</div>
-
-          <div className="tickets-list">
-
-            {filteredTickets.length === 0 ? (
-              <div className="sidebar-empty">
-                <span>◇</span>
-                <p>Обращений пока нет</p>
-              </div>
-            ) : (
-              filteredTickets.map(ticket => (
-                <button
-                  type="button"
-                  key={ticket.id}
-                  className={`ticket-list-item ${
-                    selectedTicket?.id === ticket.id ? 'selected' : ''
-                  }`}
-                  onClick={() => openTicket(ticket)}
-                >
-                  <div className="ticket-item-top">
-                    <span className="ticket-id">
-                      #{ticket.id}
-                    </span>
-
-                    <span className={`status-dot ${ticket.status}`} />
-                  </div>
-
-                  <strong>{ticket.title}</strong>
-
-                  <p>
-                    {ticket.description?.slice(0, 75)}
-                    {ticket.description?.length > 75 ? '…' : ''}
-                  </p>
-
-                  <div className="ticket-item-bottom">
-                    <span className={`status-label ${ticket.status}`}>
-                      {getStatusLabel(ticket.status)}
-                    </span>
-                  </div>
-                </button>
-              ))
-            )}
-
-          </div>
-
-          <div className="sidebar-footer">
-            <span className="secure-dot" />
-            SupportDesk Workspace
-          </div>
-
-        </aside>
-
-        {/* CENTER CHAT */}
-
-        <section className="chat-workspace">
-
-          {!selectedTicket ? (
-            <div className="chat-empty-state">
-
-              <div className="empty-icon">
-                <span>✉</span>
-              </div>
-
-              <span className="section-eyebrow">
-                SUPPORT CENTER
-              </span>
-
-              <h2>Выберите обращение</h2>
-
-              <p>
-                Выберите заявку из списка слева,
-                чтобы открыть переписку.
-              </p>
-
-            </div>
-          ) : (
-            <>
-              <div className="conversation-header">
-
-                <div className="conversation-title">
-                  <span className="section-eyebrow">
-                    CONVERSATION · #{selectedTicket.id}
-                  </span>
-
-                  <h2>{selectedTicket.title}</h2>
-
-                  <div className="conversation-subtitle">
-                    <span className={`status-dot ${selectedTicket.status}`} />
-                    {getStatusLabel(selectedTicket.status)}
-                  </div>
-                </div>
-
-                {isManager && selectedTicket.status !== 'closed' && (
-                  <button
-                    className="close-conversation"
-                    onClick={closeTicket}
-                  >
-                    Закрыть обращение
-                    
-                  </button>
-              )}
-
-              </div>
-
-              <div className="conversation-messages">
-
-                <div className="conversation-date">
-                  <span>История переписки</span>
-                </div>
-
-                {commentsLoading && comments.length === 0 ? (
-                  <div className="messages-loading">
-                    Загрузка сообщений...
-                  </div>
-                ) : comments.length === 0 ? (
-                  <div className="messages-empty">
-                    <div>✉</div>
-                    <p>Сообщений пока нет</p>
-                    <span>Начните переписку, отправив сообщение.</span>
-                  </div>
-                ) : (
-                  comments.map(comment => (
-                    <article
-                      className="message-row"
-                      key={comment.id}
-                    >
-                      <div className="message-avatar">
-                        ?
-                      </div>
-
-                      <div className="message-content">
-                        <div className="message-meta">
-                          <strong>{comment.author_name || 'Пользователь'}</strong>
-                          <span>
-                            {comment.created_at
-                              ? new Date(comment.created_at).toLocaleString(
-                                  'ru-RU',
-                                  {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  }
-                                )
-                              : ''}
-                          </span>
-                        </div>
-
-                        <div className="message-bubble">
-                          {comment.text}
-                        </div>
-                      </div>
-                    </article>
-                  ))
-                )}
-              
-              <div ref={messagesEndRef} />
-              </div>
-
-               {selectedTicket.status !== 'closed' && (
-                <form 
-                className="message-composer"
-                onSubmit={sendComment}
-              >
-                <textarea
-                  value={commentText}
-                  onChange={e => setCommentText(e.target.value)}
-                  placeholder="Напишите сообщение..."
-                  rows={2}
-                  required
-                />
-
-                <div className="composer-bottom">
-                  <span>Enter — отправить сообщение</span>
-
-                  <button
-                    className="send-message-button"
-                    disabled={!commentText.trim()}
-                  >
-                    Отправить
-                    <span>↗</span>
-                  </button>
-                </div>
-              </form>
-              )}
-             </>
-             )}
-
-        </section>
-
-        {/* RIGHT DETAILS PANEL */}
-
-        <aside className="details-sidebar">
-
-          <div className="details-heading">
-            <span className="section-eyebrow">
-              INFORMATION
-            </span>
-
-            <h2>Информация</h2>
-          </div>
-
-          {!selectedTicketFromList ? (
-            <div className="details-empty">
-              <div>◇</div>
-              <p>Нет выбранного обращения</p>
-              <span>Здесь появится информация о заявке.</span>
-            </div>
-          ) : (
-            <>
-
-              <div className="details-card">
-
-                <span className="details-label">
-                  НОМЕР ОБРАЩЕНИЯ
-                </span>
-
-                <strong className="details-ticket-number">
-                  #{selectedTicketFromList.id}
-                </strong>
-
-                <div className="details-divider" />
-
-                <span className="details-label">
-                  ТЕМА
-                </span>
-
-                <p className="details-value">
-                  {selectedTicketFromList.title}
-                </p>
-
-                <span className="details-label">
-                  ОПИСАНИЕ
-                </span>
-
-                <p className="details-description">
-                  {selectedTicketFromList.description || 'Описание отсутствует'}
-                </p>
-
-                <span className="details-label">
-                  СТАТУС
-                </span>
-
-                <span className={`details-status ${selectedTicketFromList.status}`}>
-                  {getStatusLabel(selectedTicketFromList.status)}
-                </span>
-
-              </div>
-
-              {isManager && (
-                <>
-                <div className="details-card status-control-card">
-                  <span className="details-label">
-                    УПРАВЛЕНИЕ ЗАЯВКОЙ
-                  </span>
-
-                  <h3>Изменить статус</h3>
-
-                  <select
-                    value={selectedTicketFromList.status}
-                    onChange={e =>
-                      changeStatus(
-                        selectedTicketFromList,
-                        e.target.value
-                      )
-                    }
-                  >
-                    <option value="new">Новая</option>
-                    <option value="in_progress">В работе</option>
-                    <option value="resolved">Решена</option>
-                  </select>
-                </div>
-
-                 <div className="details-card ai-control-card">
-                  <div>
-    <span className="details-label">AI ASSISTANT</span>
-    <h3>ИИ-помощник</h3>
-    <p className="ai-description">
-      Автоматические ответы клиентам
-    </p>
-  </div>
-
-  <button
-    type="button"
-    className={`ai-toggle ${selectedTicketFromList.ai_enabled ? 'active' : ''}`}
-    onClick={() => toggleAI(selectedTicketFromList)}
-    role="switch"
-    aria-checked={!!selectedTicketFromList.ai_enabled}
-  >
-    <span />
-  </button>
-</div>
-                </>
-              )}
-
-              <div className="manager-card">
-
-                <div className="manager-avatar">
-                  S
-                </div>
-
-                <div className="manager-info">
-                  <span className="details-label">
-                    SUPPORT TEAM
-                  </span>
-
-                  <strong>Служба поддержки</strong>
-
-                  <span className="manager-status">
-                    Статус менеджера не определён
-                  </span>
-                </div>
-
-              </div>
-
-              <div className="details-help">
-                <span>ⓘ</span>
-
-                <p>
-                  Все сообщения по обращению
-                  сохраняются в истории переписки.
-                </p>
-              </div>
-
-            </>
-          )}
-
-        </aside>
-
+  const agentButton = <button className="outline" disabled={busy} onClick={()=>route('manager')}><Icon name="agent"/>Связаться с менеджером</button>
+  const newButton = <button className="primary" disabled={busy} onClick={()=>select()}><Icon name="plus"/>Новый чат</button>
+
+  return <div className={'desk '+theme}>
+    {menu && <button aria-label="Закрыть меню" className="shade" onClick={()=>drawer(false)}/>}
+    <aside className={menu?'open':''}>
+      <div className="brand"><i><Icon name="chat" size={24}/></i>Support<span>Desk</span>
+        <Action name="close" label="Скрыть" onClick={()=>drawer(false)}/></div>
+      {manager ? <>
+        <Knowledge request={api}/>
+        <div className="modes">{Object.entries(modes).map(([value,name])=><button key={value}
+          aria-pressed={value===mode} onClick={()=>changeMode(value)}>{name}</button>)}</div>
+      </> : <>{newButton}{agentButton}</>}
+      <div className="section">{manager ? 'Обращения':'Мои чаты'} <span>{list.count}</span></div>
+      {(manager || list.count>4 || search || query) && <label className="search"><Icon name="search" size={17}/><input type="search" placeholder="Найти чат" aria-label="Найти чат" value={search} onChange={e=>{find(e.target.value);paginate(1)}}/></label>}
+      <div className="history">
+        {!list.results.length && <div className="empty">{query?'Ничего не найдено':manager?'В этом разделе пока нет чатов':'Здесь появятся ваши чаты после первого сообщения.'}</div>}
+        {list.results.map(c=><button key={c.id} disabled={busy} className={'row '+(id===c.id?'selected':'')} onClick={()=>select(c.id)}>
+          <div><b>{c.title}</b><time>{day(c.at)===day(now) ? time(c.at):day(c.at)}</time></div>
+          <span>{c.last}</span>
+          <small className={manager && c.waiting?'attention':''}>#{c.id} · {done(c)?'Завершён':c.ai?'ИИ':manager&&c.waiting?'Ждёт ответа':'Менеджер'}{manager && ' · '+c.owner}</small>
+        </button>)}
       </div>
-
-      <footer className="workspace-footer">
-        <span>© 2026 SupportDesk</span>
-        <span>Система обработки обращений</span>
+      {(list.next || list.previous) && <div className="pages">
+        <Action name="back" label="Предыдущая" disabled={!list.previous} onClick={()=>paginate(page-1)}/>
+        {page}<Action name="arrow" label="Следующая" disabled={!list.next} onClick={()=>paginate(page+1)}/></div>}
+      <footer>
+        {!signedIn && <small>Гостевые чаты доступны только в этом браузере.</small>}
+        <div className="account">
+          {signedIn ? <><span>{me?.username || 'Аккаунт'}</span><Action name="exit" label="Выйти" onClick={leave}/></> :
+          <button onClick={()=>{drawer(false);login(true)}}><Icon name="user"/>Войти</button>}
+          <Action name={theme==='light'?'night':'day'} label="Сменить тему" onClick={()=>{
+            const next=theme==='dark'?'light':'dark'
+            localStorage.setItem('supportdesk-theme',next);themeSet(next)
+          }}/>
+        </div>
       </footer>
+    </aside>
 
+    <main>
+      <header className="top">
+        <Action name="menu" label="Меню чатов" onClick={()=>drawer(true)}/>
+        <div className="portrait">{manager || human ? <Icon name={manager?'user':'agent'}/> : <Bot/>}</div>
+        <div className="subject">
+          <strong>{manager ? chat ? chat.owner+' · #'+id:'Панель менеджера' : human?'Поддержка':'SupportDesk'}</strong>
+          <small>{manager&&!id?'Обращения клиентов':closed?'Чат завершён':!human?'ИИ-помощник':!chat?'Новый чат с менеджером':chat.status==='in_progress'?'Менеджер подключён':'Ожидаем менеджера'}</small>
+        </div>
+        {!manager && <>
+          {!human && !closed && <button className="handoff" disabled={busy} onClick={()=>route('manager')}><Icon name="agent" size={17}/>Менеджер</button>}
+          <Action name="plus" label="Начать новый чат" disabled={busy} onClick={()=>select()}/>
+        </>}
+        {manager && chat && <select aria-label="Управление чатом" disabled={busy} value="" onChange={e=>route(e.target.value)}>
+          <option value="" disabled>Действия</option>
+          <option value="manager">{closed?'Открыть снова':'Взять в работу'}</option>
+          {!closed && <option value="ai">Передать ИИ</option>}
+          {!closed && <option value="resolved">Решено</option>}
+          {!closed && <option value="closed">Закрыть</option>}
+        </select>}
+      </header>
+      {(error || offline) && <div className="notice" role="alert">{error || 'Нет связи. Пробуем снова…'}<button onClick={()=>{warn('');refreshNow()}}>Повторить загрузку</button></div>}
+      {(!me || id && !chat) ? <div className="middle">Загрузка чата…</div> : manager&&!id ?
+        <div className="middle"><Icon name="chat" size={36}/><h2>Обращения клиентов</h2>
+          <p>Откройте диалог, чтобы увидеть историю и ответить.</p>
+          <button className="primary" onClick={()=>{if(list.results[0])select(list.results[0].id);else {changeMode('all');drawer(true)}}}>{list.results.length?'Открыть первое обращение':'Все обращения'}</button>
+        </div> : <>
+        <section className="stream" ref={feed} onScroll={e=>{
+          const el=e.currentTarget;stick.current=el.scrollHeight-el.clientHeight-el.scrollTop<110
+        }}>
+          {!id ? <div className="welcome">
+            <div className="art"><span>✦</span>{direct?<Icon name="agent" size={56}/>:<Bot big/>}<span>✦</span></div>
+            <h1>{direct?'Напишите менеджеру':'Чем помочь?'}</h1>
+            <p>{direct?'Ваше первое сообщение попадёт в очередь менеджера. Ответ появится здесь.':'Здравствуйте! Я ИИ-помощник SupportDesk. Задайте вопрос — я поищу ответ в базе знаний.'}</p>
+            <div className="prompts">
+              {direct?<button onClick={()=>select()}><Icon name="spark" size={17}/>Вернуться к ИИ</button>:<>
+                <button onClick={()=>hint(!help)}><Icon name="chat" size={17}/>Как работает чат?</button>
+                <button onClick={()=>route('manager')}><Icon name="agent" size={17}/>Позвать менеджера</button>
+              </>}
+            </div>
+            {help&&!direct&&<p>Один вопрос — один чат. Кнопка «+» откроет новый. Если нужна помощь человека, передайте менеджеру текущую переписку.</p>}
+          </div> : <div className="thread" role="log" aria-label="Сообщения">
+            {chat.more && <button className="text" disabled={busy} onClick={older}>Загрузить предыдущие</button>}
+            {!chat.more && chat.description && chat.description!==messages[0]?.text && <div className="original"><b>{chat.title}</b><p>{chat.description}</p></div>}
+            {messages.map((m,i)=>{
+              const mine=m.role===(manager?'manager':'user')
+              return <div key={m.id}>
+                {(!i||day(messages[i-1].at)!==day(m.at))&&<div className="stamp">{day(m.at)}</div>}
+                {m.role==='system'?<div className="stamp">{m.text} · {time(m.at)}</div>:
+                  <article className={mine?'mine':''}>
+                    {!mine&&<i>{m.role==='ai'?<Bot/>:<Icon name={m.role==='manager'?'agent':'user'} size={17}/>}</i>}
+                    <div className="bubble">
+                      {!mine&&<b>{m.role==='ai'?'ИИ-помощник':m.role==='manager'?'Менеджер':chat.owner}</b>}
+                      <div>{m.text}</div><time>{time(m.at)}</time>
+                    </div>
+                  </article>}
+              </div>
+            })}
+            {pending&&<div className="typing">{now-new Date(last.at).getTime()<35000?'ИИ ищет ответ в базе знаний…':'Ответ задерживается. Можно обратиться к менеджеру.'}</div>}
+          </div>}
+        </section>
+        <div className="bottom">
+          {closed ? <div className="end">{manager?'Чат завершён. Откройте его через «Действия».':newButton}</div> :
+          <form className="compose" onSubmit={send}>
+            <textarea ref={input} aria-label="Сообщение" maxLength={3000} rows={1} placeholder={manager?'Ответить клиенту…':human?'Напишите менеджеру…':'Напишите сообщение…'}
+              value={text} readOnly={busy} onChange={e=>write({...drafts,[key]:e.target.value})}
+              onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia('(pointer:fine)').matches){e.preventDefault();e.currentTarget.form.requestSubmit()}}}/>
+            <button className="send" aria-label="Отправить" disabled={busy||!text.trim()}>{busy?'…':<Icon name="up" size={23}/>}</button>
+          </form>}
+          {!closed&&<small>{manager?(chat.ai?'Ваш ответ отключит ИИ в этом чате.':'Сообщение получит клиент.') : 'Не отправляйте пароли и коды подтверждения.'}</small>}
+        </div>
+      </>}
     </main>
-  )
+    {auth&&<Auth close={()=>login(false)}/>}
+  </div>
 }
-
-export default App

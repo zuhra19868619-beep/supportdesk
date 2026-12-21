@@ -14,6 +14,9 @@ urlpatterns = [
 from rest_framework.routers import SimpleRouter
 from .knowledge import ArticleViewSet, ready
 
+from .chats import ChatViewSet
+
 router = SimpleRouter()
+router.register('chats', ChatViewSet, basename='chat')
 router.register('knowledge', ArticleViewSet, basename='knowledge')
 urlpatterns += [path('ready/', ready), *router.urls]
