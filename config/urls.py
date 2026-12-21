@@ -4,12 +4,14 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import admin
 from django.http import FileResponse, Http404
+from django.views.decorators.cache import never_cache
 from django.urls import path, include
 
 from rest_framework_simplejwt.views import TokenRefreshView
 from users.token_serializers import CustomTokenObtainPairView
 
 
+@never_cache
 def frontend(request):
     index_file = settings.BASE_DIR / "frontend" / "dist" / "index.html"
 

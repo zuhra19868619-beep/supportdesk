@@ -621,7 +621,7 @@ async function closeTicket() {
               {loading
                 ? 'Подождите...'
                 : authMode === 'register'
-                  ? 'Создать аккаунт →'
+                  ? 'Создать аккаунт и войти →'
                   : 'Войти →'}
             </button>
           </form>
