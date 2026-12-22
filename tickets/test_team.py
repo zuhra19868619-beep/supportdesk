@@ -347,3 +347,7 @@ class Roles(APITestCase):
         item.refresh_from_db()
         self.assertEqual(item.tone,4)
         self.assertTrue(item.tone_ai)
+
+    def test_release_schema(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get("/api/ready/").json(),dict(ready=True,schema_current=True))

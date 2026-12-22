@@ -14,6 +14,20 @@ from users.models import ManagerCode
 from .models import Article, DeskCase, Presence, ReplyTemplate, TeamEntry, Attachment
 
 
+RELEASE_MIGRATIONS = (
+    '0014_ticket_rating_requested',
+    '0015_modelcall_policy_disabled_features_policy_targets_and_more',
+    '0016_policy_threshold_incident',
+    '0017_revision',
+    '0018_policy_auto_assign_policy_capacity_rule',
+    '0019_incident_excluded',
+    '0020_policy_weights_qualityreview',
+    '0021_operator_analytics',
+    '0022_operator_last_pick_operator_preferences_and_more',
+    '0023_comment_tone_comment_tone_ai',
+)
+
+
 class ManagerOnly(BasePermission):
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.role == 'manager'
@@ -54,6 +68,10 @@ def ready(request):
         for table in (Article, DeskCase, Presence, ReplyTemplate, TeamEntry, Attachment, Policy, Operator):
             table.objects.exists()
         ManagerCode.objects.exists()
+        from django.db.migrations.recorder import MigrationRecorder
+        applied = MigrationRecorder.Migration.objects.filter(
+            app="tickets", name__in=RELEASE_MIGRATIONS
+        ).count() == len(RELEASE_MIGRATIONS)
     except DatabaseError:
         return JsonResponse({'ready': False}, status=503)
-    return JsonResponse({'ready': True})
+    return JsonResponse({'ready': True, 'schema_current': applied})
