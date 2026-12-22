@@ -31,6 +31,8 @@ class Ticket(models.Model):
 
 
 class Comment(models.Model):
+    tone=models.PositiveSmallIntegerField(null=True)
+    tone_ai=models.BooleanField(default=False)
     reactions = models.JSONField(default=dict, blank=True)
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name='comments')
     author = models.ForeignKey(

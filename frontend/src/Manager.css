@@ -326,3 +326,15 @@
 .ops select,.ops button,.ops input{max-width:100%;padding:8px;color:inherit;background:#323764;border-radius:9px;margin:3px;border:1px solid #969bff55}
 .ops label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ops progress{max-width:50%;accent-color:#8385ff}
+
+.mx .toneBadge{display:inline-block;font-size:11px;font-weight:600;line-height:1.4;background:#a0adc92b;color:#dce3ff;border-radius:12px;padding:2px 7px;white-space:nowrap;flex:none}
+.mx .tone1{color:#7effcb;background:#07846644}
+.mx .tone3,.mx .tone4{color:#ffe895;background:#b16d214d}
+.mx .tone5,.mx .tone6{color:#ffcfdf;background:#b51a5e66}
+.mx .riskDraft{display:block;flex:none;margin:4px 0;padding:8px 10px;border:1px solid #ffb05e77;background:#673443;color:#fff0da;border-radius:10px;font-size:13px}
+.mx-row .mx-line b{min-width:0;flex:1}
+.mx .mx-feed{min-height:0}
+@media(max-width:760px){.mx .mx-name .toneBadge{max-width:100%;overflow:hidden;text-overflow:ellipsis}.mx .mx-name{overflow:hidden}.mx .mx-head{height:auto;min-height:76px}}
+
+.mx .softDraft{flex:none;max-height:19dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.mx .softDraft button{border:1px solid #ac9fff77;color:white;background:#634bd8;border-radius:9px;padding:7px 11px;margin:3px}

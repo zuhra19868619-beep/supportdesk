@@ -313,3 +313,37 @@ class Roles(APITestCase):
             self.client.force_authenticate(self.head)
             self.assertEqual(self.client.post(url,data).status_code,200)
             self.assertEqual(self.ticket.comments.count(),0)
+
+    def test_rating_while_ai_active(self):
+        from .intents import requests
+        self.assertEqual(requests("Хочу оценить менеджера"),(False,True))
+        self.assertEqual(requests("Помогите оценить стоимость"),(False,False))
+        self.ticket.ai_enabled=True
+        self.ticket.save()
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post(self.chat+"send/",{"text":"Хочу оценить вас"}).status_code,201)
+        self.ticket.refresh_from_db()
+        self.assertTrue(self.ticket.rating_requested and self.ticket.ai_enabled)
+        self.assertFalse(self.ticket.team_entries.exists())
+        self.assertEqual(self.client.post(self.chat+"rate/",{"stars":5}).data["rating"],5)
+
+    def test_tone_private(self):
+        self.client.force_authenticate(self.user)
+        self.client.post(self.chat+"send/",{"text":"Я очень недоволен"})
+        self.assertFalse(any("tone" in m or "toneAI" in m for m in self.client.get(self.chat).data["messages"]))
+        self.client.force_authenticate(self.head)
+        self.ticket.comments.create(author=self.head,text="Спасибо")
+        self.assertEqual(self.client.get("/api/desk/").data["results"][0]["tone"],3)
+
+    def test_tone_refinement(self):
+        from unittest.mock import patch
+        from .sentiment import slots,refine
+        item=self.ticket.comments.create(author=self.user,text="Меня не устраивает доставка заказа 12345, user@example.org",tone=3)
+        with patch("tickets.sentiment.compose",return_value="4") as ai, patch("tickets.sentiment.close_old_connections"):
+            self.assertTrue(slots.acquire(False))
+            refine(item.pk)
+            self.assertNotIn("12345",str(ai.call_args))
+            self.assertNotIn("user@example.org",str(ai.call_args))
+        item.refresh_from_db()
+        self.assertEqual(item.tone,4)
+        self.assertTrue(item.tone_ai)

@@ -15,7 +15,7 @@ import Knowledge from './Knowledge'
 import './Manager.css'
 
 const states={new:'Новая',in_progress:'В работе',resolved:'Решено',closed:'Закрыто'}
-import {Tone} from "./Advice"
+import {Tone,Badge} from "./Advice"
 import {warning} from "./warning"
 import Control from "./Control"
 import Demo from "./Demo"
@@ -121,6 +121,7 @@ export default function Manager({me}){
   const closed=['closed','resolved'].includes(chat?.status)
   const draft=drafts[id]||'', note=notes[id]||'',upload=attachments[id]
   const older=past.id===id?past.rows:[]
+  const mood=chat?.messages?.findLast(x=>x.role==="user")
   const rows=Array.from(new Map([...older,...(chat?.messages||[])].map(m=>[m.id,m])).values())
   const last=rows.at(-1)?.id
   const statusCount=list?.counts||{}
@@ -221,10 +222,10 @@ export default function Manager({me}){
   }
   function suggest(comment){
     if(!chat||closed||busy)return
-    if(draft && !window.confirm('Заменить текущий черновик ответом ИИ?'))return
+    if(draft)return info("Для готового текста используйте смягчение тона.")
     assist('ответ',async()=>{
       const data=await post('/desk/'+id+'/draft/',{comment})
-      write(old=>({...old,[id]:data.text.slice(0,3000)}))
+      write(old=>old[id]?old:({...old,[id]:data.text.slice(0,3000)}))
       info(data.grounded?'Проверьте черновик перед отправкой':'В базе нет точного ответа. Вставлен нейтральный шаблон.')
       screen('chat')
     })
@@ -333,7 +334,7 @@ export default function Manager({me}){
           <div className="mx-list">
             {!list?<p>Загрузка…</p>:!list.count?<p>Нет обращений</p>:list.results.map(t=>
               <button className={'mx-row '+(id===t.id?'chosen':'')} key={t.id} disabled={busy} onClick={()=>!lead&&!t.assigned?claim(t.id):select(t.id)}>
-                <Avatar name={t.name}/><div><div className="mx-line"><b>{t.name}</b><time>{time(t.at)}</time></div>
+                <Avatar name={t.name}/><div><div className="mx-line"><b>{t.name}</b><Badge value={t.tone} ai={t.toneAI}/><time>{time(t.at)}</time></div>
                 <span>{t.last}{t.unread&&<i/>}</span>
                 <div className="mx-badges"><em className={t.status}>{states[t.status]}</em><em>{t.category}</em>{t.ai&&<Sparkles/>}</div>{!t.assigned&&!t.ai&&t.status==='new'&&<strong className="mx-take" onClick={lead?e=>{e.stopPropagation();claim(t.id)}:undefined}>Взять в работу</strong>}</div>
               </button>)}
@@ -348,7 +349,7 @@ export default function Manager({me}){
           {!chat?<div className="mx-empty"><Headphones/><h2>{id?'Загрузка диалога…':'Нет выбранного обращения'}</h2><button onClick={()=>narrow({},true)}>Все обращения</button></div>:<>
             <div className="mx-line mx-head">
               <Button icon={ArrowLeft} label="К списку" onClick={()=>screen('list')}/>
-              <Avatar name={chat.owner}/><div className="mx-name"><b>{chat.owner}</b><small><i className={chat.online?'live':''}/>{chat.online?'Онлайн':'Не в сети'} · #{id}</small></div>
+              <Avatar name={chat.owner}/><div className="mx-name"><b>{chat.owner}</b><Badge value={mood?.tone} ai={mood?.toneAI}/><small><i className={chat.online?'live':''}/>{chat.online?'Онлайн':'Не в сети'} · #{id}</small></div>
               <span className="mx-category"><Folder/>{categories.find(c=>c.id===chat.category)?.name}</span>
               {statusPicker}
               <Button icon={Info} label="Информация" onClick={()=>screen('info')}/>
@@ -365,18 +366,18 @@ export default function Manager({me}){
                   <span>{m.text}</span>{m.file&&<button onClick={()=>download(id,m.id).catch(e=>warn(e.message))}><Paperclip/>{m.file}</button>}
                   <Feedback id={id} m={m} refresh={reload} warn={warn}/>
                   <div className="mx-msgline">
-                  {m.role==='user'&&!closed&&<button disabled={busy} onClick={()=>suggest(m.id)}><Sparkles/>ИИ-ответ</button>}
+                  {m.role==='user'&&!closed&&<button disabled={busy||Boolean(draft)} onClick={()=>suggest(m.id)}><Sparkles/>ИИ-ответ</button>}
                   <time>{time(m.at)} {m.role==='manager'&&(m.read?<CheckCheck/>:<Check/>)}</time></div></div>
                 </div>}
               </div>)}
             </div>
             <div className="mx-tools">
               <button onClick={()=>modal('templates')}><Bookmark/>Шаблоны</button>
-              <button disabled={busy||closed} onClick={()=>suggest()}><Sparkles/>ИИ-ответ</button>
+              <button disabled={busy||closed||Boolean(draft)} onClick={()=>suggest()}><Sparkles/>ИИ-ответ</button>
               <button disabled={busy} onClick={()=>change('status',closed?'in_progress':'closed')}><Check/>{closed?'Открыть':'Закрыть'}</button>
         {lead&&<button disabled={busy} onClick={()=>modal('assign')}><Users/>Передать</button>}
             </div>
-            {!closed&&warning(draft)&&<small role="status">{warning(draft)}</small>}
+            {!closed&&warning(draft)&&<small role="status" className="riskDraft">{warning(draft)}</small>}
             {draft.trim().length>=3&&!closed&&<DraftTools key={id} ticket={id} text={draft} apply={v=>write(old=>({...old,[id]:v}))}/>}
             {upload&&<button className="mx-reset" onClick={()=>attach(old=>({...old,[id]:null}))}>{upload.name} <X/></button>}
             {emoji&&<div className="mx-emojis">{['🙂','👍','🙏','✅','❤️','👋','😊','🙌'].map(x=><button key={x} onClick={()=>insert(x)}>{x}</button>)}</div>}

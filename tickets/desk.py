@@ -116,13 +116,16 @@ class DeskViewSet(viewsets.GenericViewSet):
         status = params.get('status')
         if status:
             base = base.filter(status=status)
+        from .sentiment import quick
+        customer=latest.filter(author_id=OuterRef("author_id"))
+        base=base.annotate(client_text=Subquery(customer.values("text")[:1]),client_tone=Subquery(customer.values("tone")[:1]),client_ai=Subquery(customer.values("tone_ai")[:1]))
         rows = base.select_related('author','category','desk').annotate(
             last=Subquery(latest.values('text')[:1]),
             at=Coalesce(Subquery(latest.values('created_at')[:1]), 'updated_at'))
         order = 'at' if params.get('old') == '1' else '-at'
         page = self.paginate_queryset(rows.order_by(order, '-pk'))
         result = self.get_paginated_response([
-            dict(id=t.pk, assigned=getattr(getattr(t,'desk',None),'assignee_id',None), status=t.status, category=t.category.name, at=t.at,
+            dict(id=t.pk,tone=t.client_tone if t.client_tone is not None else quick(t.client_text or t.description),toneAI=t.client_ai, assigned=getattr(getattr(t,'desk',None),'assignee_id',None), status=t.status, category=t.category.name, at=t.at,
                  name=t.author.get_full_name() or t.author.username, ai=t.ai_enabled,
                  last=(t.last or t.description)[:160], unread=t.unread) for t in page])
         result.data.update(counts=counts, unread=available.annotate(flag=Exists(unread)).filter(flag=True).count(),

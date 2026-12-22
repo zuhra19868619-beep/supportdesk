@@ -53,7 +53,9 @@ def message(item, staff=False):
     role = ('ai' if item.is_ai else 'system' if item.author_id is None
             else 'manager' if item.author.role == 'manager' else 'user')
     filename = getattr(item, 'filename', None)
-    return dict(id=item.pk, reactions=list(item.reactions.values()), role=role, text=item.text, at=item.created_at, file=filename,
+    from .sentiment import quick
+    internal=dict(tone=item.tone if item.tone is not None else quick(item.text),toneAI=item.tone_ai) if staff and role=="user" else {}
+    return dict(**internal,id=item.pk, reactions=list(item.reactions.values()), role=role, text=item.text, at=item.created_at, file=filename,
                 read=bool(item.read_by_user_at if role == 'manager' else item.read_by_manager_at),
                 sender=item.author.username if staff and role=='manager' else None)
 
@@ -144,7 +146,8 @@ def post(ticket, user, text, upload=None):
         if not case.assignee_id:
             case.assignee = user
             case.save(update_fields=['assignee'])
-    item = ticket.comments.create(author=user, text=text)
+    from .sentiment import quick, schedule_tone
+    item = ticket.comments.create(author=user,text=text,tone=quick(text) if user.role=="user" else None)
     if isinstance(upload,dict) and upload.get('name') in ('voice.webm','voice.mp4','voice.ogg'):
         body=audio_bytes(upload.get('data'),upload['name'])
         Attachment.objects.create(comment=item,filename=upload['name'],content=body)
@@ -168,6 +171,8 @@ def post(ticket, user, text, upload=None):
     handled = user.role=="user" and handle(ticket,item)
     if ticket.ai_enabled and not handled:
         transaction.on_commit(lambda: schedule(item))
+    if user.role=="user" and not handled and len(text)>=35:
+        transaction.on_commit(lambda: schedule_tone(item))
     return message(item,user.role=='manager')
 
 

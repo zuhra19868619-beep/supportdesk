@@ -7,7 +7,7 @@ from django.core.cache import cache
 from django.db import DatabaseError
 from .models import ModelCall, Policy
 
-FEATURES=("analyst","quality","brief","solution","voice","translate","rewrite","article","template","note","task","example","sample")
+FEATURES=("tone","analyst","quality","brief","solution","voice","translate","rewrite","article","template","note","task","example","sample")
 slots=threading.BoundedSemaphore(4)
 background=threading.BoundedSemaphore(2)
 
