@@ -139,3 +139,14 @@ article.mine{justify-content:flex-end}
 @media(max-width:400px){.portrait{display:none}.prompts{flex-direction:column}.prompts button{min-width:203px}.handoff svg{display:none}}
 @media(max-height:550px){.art,.bottom small{display:none}.top{min-height:52px;padding-block:5px}.welcome{padding:12px}.history{flex-basis:100px}.bottom{padding-block:4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.voiceCapture{display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border-radius:18px;background:#703452;color:white;flex-shrink:0}
+.voiceDot{width:7px;height:7px;border-radius:50%;background:#ffa6bc;animation:record-pulse 1.3s ease-in-out infinite}
+.voiceClock{font-size:11px;font-variant-numeric:tabular-nums}
+.voiceWave{display:flex;align-items:center;gap:2px;height:22px}
+.voiceWave i{height:20px;width:2px;border-radius:3px;background:#ffc0d4;transform:scaleY(var(--level,.16));transition:transform .07s}
+.voiceCapture .voice{color:#ffc2d6}
+.analystTurn p{white-space:pre-wrap}
+@keyframes record-pulse{50%{opacity:.35}}
+@media(max-width:425px){.voiceCapture{gap:4px}.voiceWave i:nth-child(n+7){display:none}}
+@media(prefers-reduced-motion:reduce){.voiceDot{animation:none}.voiceWave i{transition:none;transform:scaleY(.45)}}

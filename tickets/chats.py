@@ -333,6 +333,9 @@ class ChatViewSet(Extras,viewsets.GenericViewSet):
             ticket.status = 'new'
             note = 'К чату подключён ИИ-помощник'
         elif mode in FINAL:
+            if mode == "resolved" and ticket.status != "resolved":
+                from .models import DeskEvent
+                DeskEvent.objects.create(ticket=ticket,actor=request.user,kind="resolved")
             ticket.status = mode
             ticket.ai_enabled = False
             note = 'Обращение решено' if mode == 'resolved' else 'Чат закрыт'

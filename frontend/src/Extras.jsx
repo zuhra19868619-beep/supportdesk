@@ -4,7 +4,37 @@ import {api,post} from './api'
 
 export function Voice({ready,warn,disabled}){
   const [state,set]=useState('')
-  const recorder=useRef(null), alive=useRef(false)
+  const recorder=useRef(null), alive=useRef(false), bars=useRef(null)
+  const [elapsed,setElapsed]=useState(0)
+  useEffect(()=>{
+    if(state!=="rec")return
+    const begin=performance.now()
+    const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-begin)/1000)),200)
+    const Audio=window.AudioContext || window.webkitAudioContext
+    let frame, context
+    try{
+      if(Audio){
+        context=new Audio()
+        const source=context.createMediaStreamSource(recorder.current.stream)
+        const analyser=context.createAnalyser()
+        analyser.fftSize=256
+        source.connect(analyser)
+        const samples=new Uint8Array(analyser.frequencyBinCount)
+        function draw(){
+          analyser.getByteFrequencyData(samples)
+          bars.current?.childNodes.forEach((bar,i)=>bar.style.setProperty("--level",Math.max(.16,samples[(i*3)%samples.length]/255)))
+          frame=requestAnimationFrame(draw)
+        }
+        draw()
+        context.resume().catch(()=>{})
+      }
+    }catch{/* Recording remains available without a visualizer. */}
+    return ()=>{
+      clearInterval(timer)
+      cancelAnimationFrame(frame)
+      if(context&&context.state!=="closed")context.close().catch(()=>{})
+    }
+  },[state])
   useEffect(()=>{alive.current=true;return ()=>{
     alive.current=false
     const r=recorder.current
@@ -42,10 +72,16 @@ export function Voice({ready,warn,disabled}){
         }
         reader.readAsDataURL(blob)
       }
-      r.start();set('rec')
+      r.start();setElapsed(0);set('rec')
       setTimeout(()=>{if(r.state==='recording')r.stop()},45000)
     }catch{stream?.getTracks().forEach(t=>t.stop());warn('Проверьте разрешение микрофона и поддержку записи.');set('')}
   }
+  if(state==="rec")return <div className="voiceCapture">
+    <span className="voiceDot" aria-hidden="true"/>
+    <span className="voiceClock" aria-label="Прошло секунд">{ "0:"+String(elapsed).padStart(2,"0") }</span>
+    <span className="voiceWave" ref={bars} aria-hidden="true">{Array.from({length:13},(_,i)=><i key={i}/>)}</span>
+    <button className="voice" type="button" aria-label="Остановить запись" onClick={start}><Square size={16}/></button>
+  </div>
   return <button type="button" className="voice" disabled={state==='wait'||(!state&&disabled)} aria-label={state==='rec'?'Остановить запись':'Голосовое сообщение'} onClick={start}>{state==='rec'?<Square color="#f54"/>:state?'…':<Mic size={18}/>}</button>
 }
 export function Preview({file,clear}){

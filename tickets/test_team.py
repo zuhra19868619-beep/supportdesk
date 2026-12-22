@@ -395,3 +395,22 @@ class Roles(APITestCase):
             tick()
             ai.assert_called_once()
             self.assertFalse(Article.objects.exists())
+
+    def test_analyst_resolved_today_counts_older_tickets_once(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import DeskEvent
+        self.client.force_authenticate(self.head)
+        Ticket.objects.filter(pk=self.ticket.pk).update(created_at=timezone.now()-timedelta(days=3))
+        for url,data in (
+            (self.chat+"route/",dict(mode="resolved")),
+            (f"/api/desk/{self.ticket.pk}/change/",dict(field="status",value="resolved")),
+        ):
+            self.assertEqual(self.client.post(url,data).status_code,200)
+        self.assertEqual(DeskEvent.objects.filter(kind="resolved").count(),1)
+        result=self.client.post("/api/control/",dict(op="ask",value="Сколько обращений решил каждый менеджер сегодня?"),format="json")
+        self.assertEqual(result.status_code,200)
+        entry=result.data["entries"][-1]
+        self.assertEqual(entry["stats"]["total"],0)
+        self.assertEqual(entry["stats"]["solved"],1)
+        self.assertIn("head: 1",entry["answer"])

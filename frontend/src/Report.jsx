@@ -39,7 +39,7 @@ function printSheet(rows){
 export default function Report({data,jump}){
   const rows=[
     ["SupportDesk",data.start,data.end],
-    ["Обращения",data.total],["Решено",data.solved],
+    ["Обращения",data.total],["Решено за период",data.solved],
     ["Предыдущий период",data.previousStart,data.previousEnd],["Обращения",data.previous],
     ["Изменение %",data.change??"—"],["Средняя оценка",data.stars??"—"],
     ["Клиенты с повторными обращениями",data.repeats],

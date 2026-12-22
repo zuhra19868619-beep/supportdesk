@@ -207,6 +207,9 @@ class DeskViewSet(viewsets.GenericViewSet):
         elif field == 'category':
             ticket.category = get_object_or_404(Category, pk=integer(value))
         elif field == 'status':
+            if value == "resolved" and ticket.status != "resolved":
+                from .models import DeskEvent
+                DeskEvent.objects.create(ticket=ticket,actor=request.user,kind="resolved")
             ticket.status = serializers.ChoiceField(choices=Ticket.STATUS_CHOICES).run_validation(value)
             if ticket.status != 'new':
                 ticket.ai_enabled = False

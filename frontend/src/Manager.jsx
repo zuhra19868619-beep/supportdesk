@@ -19,8 +19,8 @@ import {Tone,Badge} from "./Advice"
 import {warning,draftTone} from "./warning"
 import Control from "./Control"
 import Demo from "./Demo"
-const pages={workforce:"Смены и распределение",grants:"Права аналитика",reviews:"Проверки диалогов",demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",reports:"ИИ-аналитик",usage:"Использование ИИ",audit:"Журнал действий"}
-const sections={...pages,aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
+const pages={workforce:"Смены и распределение",grants:"Права аналитика",reviews:"Проверки диалогов",demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",usage:"Использование ИИ",audit:"Журнал действий"}
+const sections={...pages,aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',reports:'ИИ-помощник менеджера',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
 const initial={mine:0,unread:0,status:'',category:'',agent:'',q:'',old:0,page:1}
 const day=v=>new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'})
 const time=v=>new Date(v).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
@@ -306,7 +306,7 @@ export default function Manager({me}){
         {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
       {lead&&<button className="mx-nav" onClick={()=>modal('aiSettings')}><Sparkles/>Настройки ИИ</button>}
       {lead&&overview&&<button className="mx-nav" role="switch" aria-checked={overview.enabled} disabled={busy} onClick={setAI}><Sparkles/>ИИ · Автоответы <em className="aiPill">{overview.enabled?"Вкл":"Выкл"}</em></button>}
-      {!lead&&me.analytics&&<button className="mx-nav" onClick={()=>modal("reports")}>ИИ-аналитик</button>}
+      {(lead||me.analytics)&&<button className="mx-nav" onClick={()=>modal("reports")}><Sparkles/>ИИ-помощник менеджера</button>}
       {lead&&<details><summary className="mx-nav">Управление</summary>{Object.entries(pages).map(([k,title])=><button className="mx-nav" key={k} onClick={()=>modal(k)}>{title}</button>)}</details>}
       <div className="mx-art"/>
     </nav>
@@ -430,7 +430,7 @@ export default function Manager({me}){
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>
-        {!lead&&me.analytics&&panel==="reports"&&<Control view="reports"/>}
+        {(lead||me.analytics)&&panel==="reports"&&<Control key="reports" view="reports" jump={lead?key=>{modal();select(key);screen("chat")}:undefined}/>}
         {lead&&panel==="demo"&&<Demo/>}
         {lead&&panel!=="demo"&&Object.hasOwn(pages,panel)&&<Control key={panel} view={panel} jump={key=>{modal();select(key);screen("chat")}}/>}
         {panel==='aiSettings'&&lead&&overview&&<form onSubmit={e=>{

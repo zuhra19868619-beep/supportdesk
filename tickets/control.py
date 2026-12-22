@@ -175,7 +175,7 @@ class Control(APIView):
                 answer=explain(text,data)
                 if answer is not None:
                     pass
-                elif "почему" in text or not data["total"]:
+                elif "почему" in text:
                     answer="Недостаточно данных для вывода."
                 elif "оцен" in text or "качеств" in text:
                     answer="Средняя оценка: "+str(round(data["stars"],2))+" из 5." if data["rated"] else "Нет оценок."
@@ -185,8 +185,8 @@ class Control(APIView):
                     answer="Обращений за предыдущий период: "+str(data["previous"])+". Изменение: "+(str(data["change"])+"%" if data["change"] is not None else "нет базы сравнения")
                 elif ("решил" in text or "решено" in text) and ("ии" in text or "интеллект" in text):
                     answer="Недостаточно данных для подтверждения решения именно ИИ."
-                elif "сколько обращений" in text or "отчёт" in text or "отчет" in text:
-                    answer="Поступило: "+str(data["total"])+". Сейчас в статусе «Решено»: "+str(data["solved"])
+                elif any(w in text for w in ("сколько обращений","сколько сегодня","сколько вчера")) or "отчёт" in text or "отчет" in text:
+                    answer="Поступило: "+str(data["total"])+". Решено за период: "+str(data["solved"])
                 else:
                     answer="Недостаточно данных. Поддерживаются количество, оценки, категории и сравнение."
                 row.entries=(row.entries+[dict(question=q,answer=answer,stats=data)])[-100:]

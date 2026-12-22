@@ -1,9 +1,9 @@
 from datetime import timedelta
 from zoneinfo import ZoneInfo
-from django.db.models import Avg, Count, F, OuterRef, Subquery, Q
+from django.db.models import Avg, Count, F, OuterRef, Subquery, Q, Exists
 from django.db.models.functions import ExtractHour
 from django.utils import timezone
-from .models import Comment, Ticket
+from .models import Comment, Ticket, DeskEvent
 
 ZONE=ZoneInfo("Asia/Samarkand")
 
@@ -31,6 +31,14 @@ def metrics(days,question=""):
     previous=Ticket.objects.filter(created_at__gte=before,created_at__lt=until)
     data=rows.aggregate(total=Count("pk"),rated=Count("rating"),stars=Avg("rating"),
         solved=Count("pk",filter=Q(status="resolved")))
+    recorded=DeskEvent.objects.filter(kind="resolved",ticket_id__isnull=False)
+    resolved=recorded.filter(created__gte=start,created__lt=end)
+    legacy=Ticket.objects.filter(desk__solved_at__gte=start,desk__solved_at__lt=end).exclude(
+        Exists(recorded.filter(ticket_id=OuterRef("pk")))).count()
+    by_staff=list(resolved.filter(actor__role="manager").values("actor__username","actor__first_name","actor__last_name")
+                  .annotate(n=Count("ticket_id",distinct=True)).order_by("-n","actor__username"))
+    data.update(solved=resolved.values("ticket_id").distinct().count()+legacy,
+                resolutions=by_staff,unattributed=legacy+resolved.exclude(actor__role="manager").values("ticket_id").distinct().count())
     prev=previous.count()
     first=Comment.objects.filter(ticket_id=OuterRef("pk"),author__role="manager").order_by("created_at","pk")
     people=rows.annotate(agent=Subquery(first.values("author__username")[:1]),at=Subquery(first.values("created_at")[:1])).filter(at__isnull=False).values("agent").annotate(n=Count("pk"),mean=Avg(F("at")-F("created_at"))).order_by("mean","agent")
@@ -45,7 +53,24 @@ def metrics(days,question=""):
 
 
 def explain(text,data):
-    if not data["total"] or "почему" in text:
+    if "почему" not in text and any(w in text for w in ("решил","решен","решён","закрыл","закрыт","обработал")):
+        if "интеллект" in text or " ии" in " "+text:
+            return "Недостаточно данных, чтобы подтвердить решения ИИ."
+        if any(w in text for w in ("закрыл","закрыт","обработал")) and not any(w in text for w in ("решил","решен","решён")):
+            return "Закрытие и решение — разные действия. Спросите, например: «Сколько обращений решили сегодня?»"
+        import re
+        words=set(re.findall(r"[\w.\-]+",text.lower()))
+        rows=data["resolutions"]
+        matched=[r for r in rows if words.intersection({r["actor__username"].lower(),r["actor__first_name"].lower(),r["actor__last_name"].lower()})]
+        lines=["Решено обращений за период: "+str(data["solved"])+"."]
+        if matched or any(w in text for w in ("менеджер","сотрудник","каждый","кто")):
+            lines.extend(((" ".join(filter(None,(r["actor__first_name"],r["actor__last_name"]))) or r["actor__username"])+": "+str(r["n"])) for r in (matched or rows)[:15])
+            if not rows:
+                lines.append("Нет решений с зафиксированным сотрудником.")
+        if data["unattributed"]:
+            lines.append("Без подтверждённого сотрудника: "+str(data["unattributed"])+".")
+        return "\n".join(lines)
+    if "почему" in text:
         return "Недостаточно данных для вывода."
     if any(w in text for w in ("быстр","медлен","скорост","дольше")):
         if not data["staff"]:
@@ -53,6 +78,8 @@ def explain(text,data):
         item=data["staff"][-1 if "медлен" in text or "дольше" in text else 0]
         return "По среднему времени первого ответа: {agent} · {seconds} с, обращений: {n}.".format(**item)
     if any(w in text for w in ("пик","час","какое время")):
+        if not data["hours"]:
+            return "Нет обращений за период."
         return "Пик по Самарканду: {hour}:00, обращений: {n}.".format(**data["hours"][0])
     if "повтор" in text:
         return "Клиентов с несколькими обращениями: "+str(data["repeats"])+". Это не обязательно одна и та же проблема."
@@ -63,7 +90,7 @@ def interpret(question):
     import re
     from .writing import compose,WriterUnavailable
     text=question.lower()
-    if any(w in text for w in ("почему","повтор","быстр","медлен","скорост","пик","час","какое время","оцен","качеств","категор","сравн","сколько обращений","отчёт","отчет","решил","решено")):
+    if any(w in text for w in ("почему","повтор","быстр","медлен","скорост","пик","час","какое время","оцен","качеств","категор","сравн","сколько обращений","отчёт","отчет","решил","решен","решён","закрыл","закрыт","обработал","сколько сегодня","сколько вчера")):
         return text
     if re.search(r"@|https?:|[0-9]{5}|парол|токен|секрет",text):
         return "unknown"
