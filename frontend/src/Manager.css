@@ -318,3 +318,11 @@
 .client .clip,.mx .clip{position:fixed;bottom:12vh;left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:12px;width:min(370px,92vw);padding:18px;background:#232850;color:white;border-radius:20px;box-shadow:0 10px 60px #11143c66;max-height:70dvh;overflow:auto}
 .client .clip textarea,.mx .clip textarea{font-size:16px;min-height:72px;width:100%;background:#121839;border-radius:12px;color:white;padding:10px}
 .client .clip button,.mx .clip button{background:#6051c8;border-radius:9px;color:white;padding:8px}
+
+.mx-side details summary{cursor:pointer}
+.mx-side details .mx-nav{width:100%}
+.ops{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.ops section,.ops details{border:1px solid #9195ff55;border-radius:14px;padding:12px;background:#7883fd12}
+.ops select,.ops button,.ops input{max-width:100%;padding:8px;color:inherit;background:#323764;border-radius:9px;margin:3px;border:1px solid #969bff55}
+.ops label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ops progress{max-width:50%;accent-color:#8385ff}

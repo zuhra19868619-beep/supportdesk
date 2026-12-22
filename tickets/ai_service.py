@@ -3,6 +3,7 @@ import logging
 import os
 
 import requests
+from .meter import invoke
 
 from .retrieval import retrieve, terms
 
@@ -28,7 +29,7 @@ def generate_ai_response(conversation):
         from .models import Policy
         style = Policy.objects.filter(pk=1).values_list('prompt',flat=True).first() or ''
         try:
-            response = requests.post(
+            response = invoke("answer",
                 f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/google/gemma-4-26b-a4b-it',
                 headers={'Authorization': f'Bearer {token}'},
                 json={

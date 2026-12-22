@@ -28,6 +28,16 @@ class ArticleSerializer(serializers.ModelSerializer):
 class ArticleViewSet(viewsets.ModelViewSet):
     permission_classes = [ChiefOnly]
     serializer_class = ArticleSerializer
+
+    def perform_update(self, serializer):
+        from django.db import transaction
+        from .models import Revision
+        with transaction.atomic():
+            old=Article.objects.select_for_update().get(pk=serializer.instance.pk)
+            Revision.objects.create(article=old,title=old.title,body=old.body,actor=self.request.user)
+            serializer.instance=old
+            serializer.save()
+
     queryset = Article.objects.order_by('-updated_at', '-pk')
     filter_backends = [SearchFilter]
     search_fields = ['title', 'body']

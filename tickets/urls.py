@@ -28,3 +28,6 @@ urlpatterns += [path('ready/', ready), *router.urls]
 
 from .team import TeamSettings, Claim
 urlpatterns += [path('team/settings/',TeamSettings.as_view()),path('claim/<int:pk>/',Claim.as_view())]
+
+from .control import Control
+urlpatterns.append(path("control/",Control.as_view()))

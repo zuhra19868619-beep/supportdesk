@@ -6,6 +6,7 @@ import re
 import threading
 
 import requests
+from .meter import invoke
 from django.db import transaction, close_old_connections
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
@@ -80,7 +81,7 @@ class Extras:
     @transaction.atomic
     def rate(self,request,pk=None):
         t=get_object_or_404(Ticket.objects.select_for_update(),pk=pk,author=request.user)
-        if request.user.role!='user' or t.status not in END:
+        if request.user.role!='user' or (t.status not in END and not t.rating_requested):
             raise PermissionDenied()
         t.rating=serializers.IntegerField(min_value=1,max_value=5).run_validation(request.data.get('stars'))
         t.save(update_fields=['rating'])
@@ -109,7 +110,7 @@ class Extras:
         audio_bytes(data,request.data.get('name'))
         try:
             account=os.environ['CLOUDFLARE_ACCOUNT_ID']
-            r=requests.post(f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/openai/whisper-large-v3-turbo',
+            r=invoke("voice",f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/openai/whisper-large-v3-turbo',
                 headers={'Authorization':'Bearer '+os.environ['CLOUDFLARE_API_TOKEN']}, json={'audio':data},timeout=25)
             r.raise_for_status()
             value=r.json()['result']['text'].strip()

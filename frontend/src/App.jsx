@@ -311,7 +311,7 @@ export default function App() {
         </section>
         <div className="bottom">
           {chat&&!closed&&<div className="journey"><span>✓ Вопрос принят</span><span>{human?(chat.status==='in_progress'?'Менеджер в чате':'Менеджер приглашён'):'ИИ-помощник'}</span><span>№{id}</span></div>}
-          {closed&&chat&&<Rating chat={chat} refresh={refreshNow} warn={warn}/>}
+          {chat&&(closed||chat.rating_requested)&&<Rating chat={chat} refresh={refreshNow} warn={warn}/>}
           {closed ? <div className="end">{agentButton}{newButton}</div> :
           <form className="compose" onSubmit={send}>
             <Recorder key={key} id={id} direct={direct} warn={warn} disabled={busy} done={result=>{

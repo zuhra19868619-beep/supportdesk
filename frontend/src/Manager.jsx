@@ -15,7 +15,12 @@ import Knowledge from './Knowledge'
 import './Manager.css'
 
 const states={new:'Новая',in_progress:'В работе',resolved:'Решено',closed:'Закрыто'}
-const sections={aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
+import {Tone} from "./Advice"
+import {warning} from "./warning"
+import Control from "./Control"
+import Demo from "./Demo"
+const pages={demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",reports:"Аналитик",usage:"Использование ИИ",audit:"Журнал действий"}
+const sections={...pages,aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
 const initial={mine:0,unread:0,status:'',category:'',agent:'',q:'',old:0,page:1}
 const day=v=>new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'})
 const time=v=>new Date(v).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
@@ -252,6 +257,7 @@ export default function Manager({me}){
   function send(e){
     e.preventDefault()
     if(!chat||closed||(!draft.trim()&&!upload))return
+    if(warning(draft)&&!confirm(warning(draft)+" Отправить оригинал?"))return
     run(async()=>{
       await post(base+'send/',{text:draft.trim()||'Вложение',file:upload})
       write(old=>({...old,[id]:''}));attach(old=>({...old,[id]:null}));stick.current=true;showEmoji(false)
@@ -305,6 +311,8 @@ export default function Manager({me}){
         <Icon/>{name}{n!=null&&<em>{n}</em>}</button>)}
         {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
       {lead&&<button className="mx-nav" onClick={()=>modal('aiSettings')}><Sparkles/>Настройки ИИ</button>}
+      {lead&&overview&&<button className="mx-nav" role="switch" aria-checked={overview.enabled} disabled={busy} onClick={setAI}><Sparkles/>Автоответы <em>{overview.enabled?"Вкл":"Выкл"}</em></button>}
+      {lead&&<details><summary className="mx-nav">Управление</summary>{Object.entries(pages).map(([k,title])=><button className="mx-nav" key={k} onClick={()=>modal(k)}>{title}</button>)}</details>}
       <div className="mx-art"/>
     </nav>
     <main className="mx-main">
@@ -375,6 +383,7 @@ export default function Manager({me}){
               <button disabled={busy} onClick={()=>change('status',closed?'in_progress':'closed')}><Check/>{closed?'Открыть':'Закрыть'}</button>
         {lead&&<button disabled={busy} onClick={()=>modal('assign')}><Users/>Передать</button>}
             </div>
+            {!closed&&warning(draft)&&<small role="status">{warning(draft)}</small>}
             {draft.trim().length>=3&&!closed&&<button className="mx-rewrite" type="button" disabled={busy} title="Текст отправится модели Cloudflare" onClick={rewrite}><Sparkles/>Улучшить черновик</button>}
             {upload&&<button className="mx-reset" onClick={()=>attach(old=>({...old,[id]:null}))}>{upload.name} <X/></button>}
             {emoji&&<div className="mx-emojis">{['🙂','👍','🙏','✅','❤️','👋','😊','🙌'].map(x=><button key={x} onClick={()=>insert(x)}>{x}</button>)}</div>}
@@ -393,6 +402,7 @@ export default function Manager({me}){
         <div className="mx-info">
           <section className="mx-box">
             <div className="mx-line"><h2>Информация об обращении</h2><Button label="К диалогу" icon={mobile==='info'?X:Info} onClick={()=>mobile==='info'?screen('chat'):modal('more')}/></div>
+            {lead&&chat&&<details><summary>Клиент · история</summary><Control key={id} view="customer" customer={id} jump={key=>{select(key);screen("chat")}}/></details>}
             {chat?<><div className="mx-line mx-client"><Avatar name={chat.owner}/><div><b>{chat.owner}</b><small>{chat.email||'Почта не указана'}</small></div>
               <Button icon={Copy} label="Скопировать почту" disabled={!chat.email} onClick={()=>copy(chat.email)}/></div>
               <label><CircleDot/>Статус{statusPicker}</label>
@@ -411,7 +421,7 @@ export default function Manager({me}){
                 {entry.done?<s>{entry.text}</s>:entry.text}</div>)}
             </>:<p>Выберите обращение</p>}
           </section>
-          {chat&&<section className="mx-box mx-actions"><h3><Zap/>Быстрые действия</h3><Brief key={id} chat={chat} lead={lead} closed={closed} warn={warn}/>
+          {chat&&<section className="mx-box mx-actions"><h3><Zap/>Быстрые действия</h3><Tone rows={rows}/><Brief key={id} chat={chat} lead={lead} closed={closed} warn={warn}/>
             <button onClick={()=>modal('task')}><ListChecks/>Создать задачу</button>
         {lead&&<button onClick={()=>modal('assign')}><UserRoundPlus/>Переназначить</button>}
         {lead&&<button onClick={()=>library.current?.click()}><BookOpen/>Открыть базу знаний</button>}
@@ -423,6 +433,8 @@ export default function Manager({me}){
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>
+        {lead&&panel==="demo"&&<Demo/>}
+        {lead&&panel!=="demo"&&Object.hasOwn(pages,panel)&&<Control key={panel} view={panel} jump={key=>{modal();select(key);screen("chat")}}/>}
         {panel==='aiSettings'&&lead&&overview&&<form onSubmit={e=>{
           e.preventDefault()
           const prompt=e.currentTarget.elements.stylePrompt.value

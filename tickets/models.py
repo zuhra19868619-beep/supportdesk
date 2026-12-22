@@ -7,6 +7,8 @@ class Category(models.Model):
     description = models.TextField(blank=True)
 
 class Ticket(models.Model):
+    priority = models.PositiveSmallIntegerField(default=1,db_index=True)
+    rating_requested = models.BooleanField(default=False)
     rating = models.PositiveSmallIntegerField(null=True,blank=True)
     solution_draft = models.OneToOneField('Article',null=True,blank=True,on_delete=models.SET_NULL)
     STATUS_CHOICES = [
@@ -84,6 +86,11 @@ class Attachment(models.Model):
 
 
 class Policy(models.Model):
+    auto_assign = models.BooleanField(default=False)
+    capacity = models.PositiveSmallIntegerField(default=5)
+    threshold = models.PositiveSmallIntegerField(default=5)
+    targets = models.JSONField(default=list,blank=True)
+    disabled_features = models.JSONField(default=list,blank=True)
     prompt = models.TextField(blank=True, default='')
     chief = models.OneToOneField('users.User',null=True,blank=True,on_delete=models.SET_NULL,
                                  limit_choices_to={'role':'manager','operator__isnull':True})
@@ -92,3 +99,56 @@ class Policy(models.Model):
 
 class Operator(models.Model):
     user = models.OneToOneField('users.User', on_delete=models.CASCADE)
+
+
+class DeskEvent(models.Model):
+    created = models.DateTimeField(auto_now_add=True,db_index=True)
+    actor = models.ForeignKey("users.User",null=True,on_delete=models.SET_NULL)
+    ticket = models.ForeignKey(Ticket,null=True,on_delete=models.CASCADE)
+    kind = models.CharField(max_length=48,db_index=True)
+    detail = models.CharField(max_length=160,blank=True)
+
+
+class ModelCall(models.Model):
+    created = models.DateTimeField(auto_now_add=True,db_index=True)
+    feature = models.CharField(max_length=40)
+    elapsed = models.PositiveIntegerField()
+    tokens = models.PositiveIntegerField(null=True)
+    cached = models.BooleanField(default=False)
+    ok = models.BooleanField()
+
+
+class ReportThread(models.Model):
+    owner = models.ForeignKey("users.User",on_delete=models.CASCADE)
+    name = models.CharField(max_length=100)
+    entries = models.JSONField(default=list)
+    updated = models.DateTimeField(auto_now=True)
+
+
+class Incident(models.Model):
+    topic=models.CharField(max_length=120)
+    category=models.ForeignKey(Category,on_delete=models.PROTECT)
+    opened=models.DateTimeField(auto_now_add=True)
+    active=models.BooleanField(default=True)
+    state=models.CharField(max_length=40,default="Обнаружен")
+    severity=models.CharField(max_length=30,default="Средний")
+    cases=models.ManyToManyField(Ticket,related_name="incidents")
+    owner=models.ForeignKey("users.User",null=True,on_delete=models.SET_NULL)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=["topic","category"],condition=models.Q(active=True),name="unique_current_topic")]
+
+
+class Revision(models.Model):
+    article=models.ForeignKey(Article,on_delete=models.CASCADE,related_name="versions")
+    title=models.CharField(max_length=180)
+    body=models.TextField()
+    saved=models.DateTimeField(auto_now_add=True)
+    actor=models.ForeignKey("users.User",null=True,on_delete=models.SET_NULL)
+
+
+class Rule(models.Model):
+    enabled=models.BooleanField(default=False)
+    minutes=models.PositiveSmallIntegerField()
+    priority=models.PositiveSmallIntegerField()
+    raise_to=models.PositiveSmallIntegerField()
+    processed=models.ManyToManyField(Ticket,blank=True)

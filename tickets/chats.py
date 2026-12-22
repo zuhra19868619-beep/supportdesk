@@ -42,7 +42,7 @@ def label(user):
 
 
 def summary(ticket):
-    return dict(id=ticket.pk, rating=ticket.rating, title=ticket.title, status=ticket.status,
+    return dict(id=ticket.pk, rating=ticket.rating, rating_requested=ticket.rating_requested, title=ticket.title, status=ticket.status,
                 ai=ticket.ai_enabled, owner=label(ticket.author),
                 at=getattr(ticket, 'activity', ticket.updated_at),
                 last=getattr(ticket, 'last', None) or ticket.description,
@@ -164,7 +164,9 @@ def post(ticket, user, text, upload=None):
         Attachment.objects.create(comment=item,filename=name,content=body)
         item.filename = name
     ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
-    if ticket.ai_enabled:
+    from .intents import handle
+    handled = user.role=="user" and handle(ticket,item)
+    if ticket.ai_enabled and not handled:
         transaction.on_commit(lambda: schedule(item))
     return message(item,user.role=='manager')
 

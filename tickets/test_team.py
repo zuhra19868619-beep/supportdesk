@@ -107,3 +107,88 @@ class Roles(APITestCase):
         self.assertEqual(res.data['file'],'voice.webm')
         with patch('tickets.extras.compose',return_value='Hello'):
             self.assertEqual(self.client.post(self.chat+'insight/',{'message':res.data['id'],'mode':'en'}).data['text'],'Hello')
+
+    def test_invite_and_rating(self):
+        self.ticket.ai_enabled=True
+        self.ticket.save()
+        self.client.force_authenticate(self.user)
+        for text in ["Перенаправьте меня на менеджера","Хочу поговорить с оператором","Хочу оценить службу поддержки"]:
+            self.assertEqual(self.client.post(self.chat+"send/",{"text":text}).status_code,201)
+        self.ticket.refresh_from_db()
+        self.assertFalse(self.ticket.ai_enabled)
+        self.assertEqual(self.ticket.team_entries.count(),1)
+        self.assertTrue(self.client.get(self.chat).data["rating_requested"])
+        self.assertEqual(self.client.post(self.chat+"rate/",{"stars":4}).data["rating"],4)
+
+    def test_both_see_reactions(self):
+        msg=self.ticket.comments.create(author=self.user,text="Здравствуйте")
+        for user,emoji in [(self.user,"👍"),(self.head,"❤️")]:
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.post(self.chat+"react/",{"message":msg.pk,"emoji":emoji}).status_code,200)
+        for user in [self.head,self.user]:
+            self.client.force_authenticate(user)
+            self.assertCountEqual(self.client.get(self.chat).data["messages"][0]["reactions"],["👍","❤️"])
+
+    def test_control(self):
+        url="/api/control/"
+        self.ticket.ai_enabled=False
+        self.ticket.save()
+        self.ticket.comments.create(author=self.user,text="Вопрос")
+        self.ticket.comments.create(is_ai=True,text="Ответ ИИ")
+        self.assertTrue(self.client.get(url+"?view=monitor").data["rows"][0]["first"])
+        self.assertEqual(self.client.post(url,{"op":"priority","id":self.ticket.pk,"value":4}).status_code,200)
+        self.assertEqual(self.client.get(url+"?view=audit").data[0]["kind"],"priority")
+        self.assertEqual(self.client.get(url+"?view=usage").status_code,200)
+        response=self.client.post(url,{"op":"ask","value":"Сколько обращений?"})
+        self.assertEqual(response.data["entries"][0]["stats"]["total"],1)
+        for actor in [self.op,self.user]:
+            self.client.force_authenticate(actor)
+            self.assertEqual(self.client.get(url+"?view=monitor").status_code,403)
+            self.assertEqual(self.client.post(url,{"op":"targets","value":[1]*5},format="json").status_code,403)
+
+    def test_spike(self):
+        from .incidents import scan,Incident
+        for n in range(5):
+            Ticket.objects.create(author=User.objects.create_user(username="visitor"+str(n)),category=self.ticket.category,description="Не могу войти")
+        scan()
+        scan()
+        self.assertEqual(Incident.objects.get().cases.count(),5)
+        self.assertEqual(self.client.get("/api/control/?view=incidents").data["rows"][0]["users"],5)
+
+    def test_reports_and_revisions(self):
+        from .models import Article
+        url="/api/control/?view="
+        self.ticket.comments.create(is_ai=True,text="ИИ")
+        self.assertEqual(self.client.get(url+"quality").data,[])
+        self.ticket.comments.create(author=self.head,text="Человек")
+        self.assertEqual(self.client.get(url+"quality").data[0]["total"],1)
+        article=Article.objects.create(title="Проверка",body="Первая версия инструкции",published=True)
+        self.assertEqual(self.client.patch(f"/api/knowledge/{article.pk}/",{"body":"Новая версия инструкции"}).status_code,200)
+        version=self.client.get(url+"versions").data["versions"][0]
+        self.client.post("/api/control/",{"op":"restore","id":version["id"]})
+        self.assertTrue(Article.objects.filter(body="Первая версия инструкции",published=False).exists())
+        path=url+"customer&id="+str(self.ticket.pk)
+        self.assertEqual(self.client.get(path).data["total"],1)
+        self.client.force_authenticate(self.op)
+        self.assertEqual(self.client.get(path).status_code,403)
+
+    def test_rules(self):
+        from .routing import run_rules,Rule
+        from .models import Presence
+        from django.utils import timezone
+        from datetime import timedelta
+        Ticket.objects.filter(pk=self.ticket.pk).update(ai_enabled=False,created_at=timezone.now()-timedelta(minutes=10))
+        url="/api/control/"
+        args=dict(op="preview",value=dict(minutes=5,priority=0,raise_to=3))
+        self.assertEqual(self.client.post(url,args,format="json").data["count"],1)
+        self.assertFalse(Rule.objects.exists())
+        self.client.post(url,dict(args,op="rule"),format="json")
+        self.client.post(url,dict(op="enable",value=True,id=Rule.objects.get().pk))
+        run_rules()
+        run_rules()
+        self.assertEqual(self.ticket.team_entries.count(),1)
+        Presence.objects.create(user=self.op,seen=timezone.now())
+        self.client.post(url,dict(op="assign_mode",value=True,id=5))
+        run_rules()
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.desk.assignee,self.op)
