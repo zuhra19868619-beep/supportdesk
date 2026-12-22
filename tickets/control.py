@@ -48,7 +48,7 @@ class ReportAccess(ChiefOnly):
         if not user.is_authenticated or user.role!="manager" or not getattr(getattr(user,"operator",None),"analytics",False):
             return False
         if request.method=="GET":
-            return request.query_params.get("view") in ("reports","thread")
+            return request.query_params.get("view") in ("reports","thread","assistant")
         return request.method=="POST" and isinstance(request.data,dict) and request.data.get("op") in ("ask","remove","rename")
 
 
@@ -127,6 +127,9 @@ class Control(APIView):
                 total=Count("pk"),errors=Count("pk",filter=Q(ok=False)),tokens=Sum("tokens"),
                 hits=Count("pk",filter=Q(cached=True)),ms=Avg("elapsed"))
             return Response(dict(rows=list(rows),features=FEATURES,disabled=config.disabled_features))
+        if view=="assistant":
+            row=ReportThread.objects.filter(owner=request.user).order_by("-updated").first()
+            return Response(dict(id=row.pk,entries=row.entries) if row else dict(id=None,entries=[]))
         if view=="reports":
             stats=report(days)
             if not ChiefOnly().has_permission(request,self):
@@ -168,10 +171,16 @@ class Control(APIView):
                 days=serializers.ChoiceField(choices=[1,7,30]).run_validation(d.get("days",7))
                 if row is None:
                     row=ReportThread(owner=request.user,name=q[:80])
-                data=report(days,q)
+                import re
+                query=q
+                text=intent or q.lower()
+                if row.entries and re.fullmatch(r"(?:а )?(сегодня|вчера|за неделю|за месяц)[?. ]*",q.lower()):
+                    old=row.entries[-1].get("context") or row.entries[-1]["question"]
+                    query=re.sub(r"\b(?:сегодня|вчера|(?:за )?(?:(?:прошлую|текущую) )?неделю|(?:за )?(?:(?:прошлый|текущий) )?месяц)\b","",old,flags=re.I).strip(" ?.")[:260]+" "+q.lower().removeprefix("а ")
+                    text=query.lower()
+                data=report(days,query)
                 if not ChiefOnly().has_permission(request,self):
                     data["links"]=[]
-                text=intent or q.lower()
                 answer=explain(text,data)
                 if answer is not None:
                     pass
@@ -189,7 +198,7 @@ class Control(APIView):
                     answer="Поступило: "+str(data["total"])+". Решено за период: "+str(data["solved"])
                 else:
                     answer="Недостаточно данных. Поддерживаются количество, оценки, категории и сравнение."
-                row.entries=(row.entries+[dict(question=q,answer=answer,stats=data)])[-100:]
+                row.entries=(row.entries+[dict(question=q,answer=answer,stats=data,context=query)])[-100:]
             else:
                 raise serializers.ValidationError("Нужен диалог")
             row.save()

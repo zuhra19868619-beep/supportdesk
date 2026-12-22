@@ -1,3 +1,4 @@
+import AssistantChat from "./AssistantChat"
 import DraftTools from "./DraftTools"; import Recorder from "./Recorder"
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {
@@ -138,7 +139,8 @@ export default function Manager({me}){
   },[taskId,taskTicket])
   const agent=u=>u.id===me.id?'Вы':u.name
   const title=filter.mine?'Мои обращения':filter.unread?'Непрочитанные':'Обращения'
-  function modal(key=''){choose(null);open(key);drawer(false);showEmoji(false)}
+  const [assistant,setAssistant]=useState(false)
+  function modal(key=''){choose(null);open(key);drawer(false);showEmoji(false);if(key)setAssistant(false)}
   function reload(){refresh(v=>v+1)}
   function info(text){tell(text);setTimeout(()=>tell(''),2500)}
   function select(next){
@@ -301,16 +303,17 @@ export default function Manager({me}){
     <nav className={'mx-side '+(menu?'opened':'')}>
       <div className="mx-brand"><i>S</i><div>SupportDesk<small>Центр поддержки</small></div></div>
       {nav.filter(([k])=>lead||!['team','categories','stats'].includes(k)).map(([k,Icon,name,n])=><button key={k} className={'mx-nav '+((filter.mine?'mine':'all')===k?'active':'')}
-        onClick={()=>k==='all'||k==='mine'?narrow({mine:Number(k==='mine')},true):modal(k)}>
+        onClick={()=>{setAssistant(false);return k==='all'||k==='mine'?narrow({mine:Number(k==='mine')},true):modal(k)}}>
         <Icon/>{name}{n!=null&&<em>{n}</em>}</button>)}
         {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
       {lead&&<button className="mx-nav" onClick={()=>modal('aiSettings')}><Sparkles/>Настройки ИИ</button>}
       {lead&&overview&&<button className="mx-nav" role="switch" aria-checked={overview.enabled} disabled={busy} onClick={setAI}><Sparkles/>ИИ · Автоответы <em className="aiPill">{overview.enabled?"Вкл":"Выкл"}</em></button>}
-      {(lead||me.analytics)&&<button className="mx-nav" onClick={()=>modal("reports")}><Sparkles/>ИИ-помощник менеджера</button>}
+      {(lead||me.analytics)&&<button className="mx-nav" aria-current={assistant?"page":undefined} onClick={()=>{modal();setAssistant(true)}}><Sparkles/>ИИ-помощник менеджера</button>}
       {lead&&<details><summary className="mx-nav">Управление</summary>{Object.entries(pages).map(([k,title])=><button className="mx-nav" key={k} onClick={()=>modal(k)}>{title}</button>)}</details>}
       <div className="mx-art"/>
     </nav>
-    <main className="mx-main">
+    <main className={"mx-main"+(assistant?" mx-assistantMain":"")}>
+      {assistant&&(lead||me.analytics)?<AssistantChat back={()=>setAssistant(false)}/>:<>
       <div className="mx-banner">
         <Button icon={Menu} label="Меню чатов" onClick={()=>drawer(true)}/>
         <div className="mx-hello"><strong>{now<6?'Доброй ночи':now<12?'Доброе утро':now<18?'Добрый день':'Добрый вечер'}, {me.username} 👋</strong>
@@ -426,11 +429,11 @@ export default function Manager({me}){
           </section>}
         </div>
       </div>
+      </>}
     </main>
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>
-        {(lead||me.analytics)&&panel==="reports"&&<Control key="reports" view="reports" jump={lead?key=>{modal();select(key);screen("chat")}:undefined}/>}
         {lead&&panel==="demo"&&<Demo/>}
         {lead&&panel!=="demo"&&Object.hasOwn(pages,panel)&&<Control key={panel} view={panel} jump={key=>{modal();select(key);screen("chat")}}/>}
         {panel==='aiSettings'&&lead&&overview&&<form onSubmit={e=>{

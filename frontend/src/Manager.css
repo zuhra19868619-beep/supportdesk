@@ -349,3 +349,17 @@
 .mx [aria-checked=true] .aiPill:before{background:#51ffbf}
 .mx .mx-head .chatToggle{width:auto;flex:none;padding:1px}
 @media(max-width:640px){.mx .mx-head:has(.chatToggle){flex-wrap:wrap;height:auto;row-gap:3px}}
+
+.mx .mx-assistantMain,.mx.view-chat .mx-assistantMain,.mx:not(.operator) .mx-assistantMain{display:flex;height:100%;padding:0;min-height:0;background:#151c39}
+.assistantChat{width:100%;min-width:0;display:flex;flex-direction:column;min-height:0}
+.assistantChat header{display:flex;gap:12px;align-items:center;padding:12px 18px;border-bottom:1px solid #808cc335}
+.assistantChat h1{font-size:16px;margin:0}
+.assistantChat button{display:grid;place-items:center;background:#45487e;color:white;border:0;border-radius:14px;padding:9px;cursor:pointer}
+.assistantChat button:disabled{opacity:.4;cursor:default}
+.assistantFeed{flex:1;overflow:auto;min-height:0;padding:20px max(16px,calc((100% - 760px)/2));overscroll-behavior:contain}
+.assistantHello{text-align:center;margin-top:12vh;color:#bac6eb}
+.assistantTurn{display:grid;gap:13px;margin-bottom:24px}
+.assistantTurn p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;margin:0;color:#eff1ff}
+.assistantTurn .assistantMe{justify-self:end;background:#303862;padding:9px 15px;border-radius:18px;max-width:87%}
+.assistantChat form{display:flex;gap:9px;align-items:center;width:min(calc(100% - 24px),760px);margin:0 auto max(12px,env(safe-area-inset-bottom));padding:8px;border:1px solid #8794d050;border-radius:24px;background:#222c51}
+.assistantChat input{flex:1;min-width:0;background:transparent;border:0;padding:9px;color:white;font-size:16px}

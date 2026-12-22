@@ -414,3 +414,24 @@ class Roles(APITestCase):
         self.assertEqual(entry["stats"]["total"],0)
         self.assertEqual(entry["stats"]["solved"],1)
         self.assertIn("head: 1",entry["answer"])
+
+    def test_assistant_unique_and_readonly(self):
+        from .models import Ticket
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.get("/api/control/?view=assistant").status_code,403)
+        self.client.force_authenticate(self.head)
+        Ticket.objects.create(author=self.user,category=self.ticket.category,title="Second")
+        def ask(value,id=None):
+            response=self.client.post("/api/control/",dict(op="ask",id=id,value=value),format="json")
+            self.assertEqual(response.status_code,200)
+            return response.data
+        chat=ask("Сколько людей обратилось сегодня?")
+        self.assertIn("1 уникальных",chat["entries"][-1]["answer"])
+        self.assertIn("Всего обращений: 2",chat["entries"][-1]["answer"])
+        chat=ask("А вчера?",chat["id"])
+        self.assertIn("0 уникальных",chat["entries"][-1]["answer"])
+        chat=ask("Закрой обращение",chat["id"])
+        self.assertIn("не меняю",chat["entries"][-1]["answer"])
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status,"new")
+        self.assertEqual(self.client.get("/api/control/?view=assistant").data["id"],chat["id"])

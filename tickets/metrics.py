@@ -48,11 +48,80 @@ def metrics(days,question=""):
         change=round((data["total"]-prev)*100/prev,1) if prev else None,
         categories=list(rows.values("category__name").annotate(n=Count("pk")).order_by("-n")[:10]),
         hours=list(times),staff=[dict(agent=r["agent"],n=r["n"],seconds=round(r["mean"].total_seconds())) for r in people],
+        customers=rows.values("author_id").distinct().count(),
         repeats=rows.values("author_id").annotate(n=Count("pk")).filter(n__gt=1).count(),
         links=list(rows.order_by("-pk").values_list("pk",flat=True)[:8]))
 
 
+READ_ROUTES={
+    "customers":"сколько клиентов обратилось",
+    "registered":"сколько пользователей зарегистрировалось",
+    "queue":"сколько в очереди",
+    "active":"сколько открытых обращений",
+    "online":"сколько менеджеров онлайн",
+    "knowledge":"сколько статей в базе знаний",
+    "incidents":"сколько активных инцидентов",
+    "automations":"сколько включено автоматизаций",
+    "messages":"сколько сообщений",
+}
+
+
+def read_route(text):
+    if "регистр" in text or "аккаунтов" in text or "новых пользовател" in text:
+        return "registered"
+    if any(w in text for w in ("клиент","людей","человек","пользовател")) and "повтор" not in text:
+        if any(w in text for w in ("сколько","число","количество","уникальн")):
+            return "customers"
+    for key,markers in (
+        ("queue",("в очеред","без менеджера","ждут ответа")),
+        ("active",("открытых обращ","активных обращ","не решено")),
+        ("online",("онлайн","в сети")),
+        ("knowledge",("база знаний","базе знаний","статей","статьи")),
+        ("incidents",("инцидент","массовых сбо")),
+        ("automations",("автоматизац","автоправил")),
+        ("messages",("сообщений","сообщения")),
+    ):
+        if any(w in text for w in markers):
+            return key
+    return None
+
+
+def read_answer(key,data):
+    from datetime import datetime
+    from users.models import User
+    from .models import Article, Incident, Rule, Presence
+    if key=="customers":
+        return f"За выбранный период обратилось {data['customers']} уникальных клиентов. Всего обращений: {data['total']}."
+    start,end=(datetime.fromisoformat(data[k]) for k in ("start","end"))
+    if key=="registered":
+        n=User.objects.filter(role="user",date_joined__gte=start,date_joined__lt=end).count()
+        return f"За выбранный период зарегистрировалось клиентов: {n}."
+    if key=="messages":
+        n=Comment.objects.filter(created_at__gte=start,created_at__lt=end).filter(Q(author__isnull=False)|Q(is_ai=True)).count()
+        return f"За выбранный период отправлено сообщений: {n} (без служебных событий)."
+    active=Ticket.objects.exclude(status__in=["closed","resolved"])
+    if key=="queue":
+        n=active.filter(status="new",desk__assignee__isnull=True,ai_enabled=False).count()
+        return f"В очереди к сотрудникам сейчас: {n} обращений."
+    if key=="active":
+        return f"Сейчас открыто обращений: {active.count()}."
+    if key=="online":
+        n=Presence.objects.filter(user__role="manager",seen__gte=timezone.now()-timedelta(minutes=2)).count()
+        return f"Менеджеров с активностью за последние две минуты: {n}."
+    if key=="knowledge":
+        return f"В базе знаний опубликовано статей: {Article.objects.filter(published=True).count()}. Черновиков: {Article.objects.filter(published=False).count()}."
+    if key=="incidents":
+        return f"Активных инцидентов сейчас: {Incident.objects.filter(active=True).count()}."
+    if key=="automations":
+        return f"Активных правил автоматизации: {Rule.objects.filter(enabled=True).count()}."
+    return None
+
+
 def explain(text,data):
+    if text=="readonly":
+        return "Я могу только отвечать по данным SupportDesk. Обращения, пользователей и настройки не меняю."
+    if "почему" not in text and (key:=read_route(text)):
+        return read_answer(key,data)
     if "почему" not in text and any(w in text for w in ("решил","решен","решён","закрыл","закрыт","обработал")):
         if "интеллект" in text or " ии" in " "+text:
             return "Недостаточно данных, чтобы подтвердить решения ИИ."
@@ -90,11 +159,16 @@ def interpret(question):
     import re
     from .writing import compose,WriterUnavailable
     text=question.lower()
+    if re.search(r"^\s*(удали|закрой|измени|назначь|переназначь|создай|выключи|включи|сбрось|опубликуй)\b",text):
+        return "readonly"
+    if read_route(text):
+        return text
     if any(w in text for w in ("почему","повтор","быстр","медлен","скорост","пик","час","какое время","оцен","качеств","категор","сравн","сколько обращений","отчёт","отчет","решил","решен","решён","закрыл","закрыт","обработал","сколько сегодня","сколько вчера")):
         return text
     if re.search(r"@|https?:|[0-9]{5}|парол|токен|секрет",text):
         return "unknown"
     routes={"count":"сколько обращений","fast":"быстрее","slow":"медленнее","rating":"оценки","compare":"сравнить","hours":"пик","categories":"категории","repeat":"повтор"}
+    routes.update(READ_ROUTES)
     try:
         return routes.get(compose("analyst",text).strip().lower(),"unknown")
     except WriterUnavailable:
