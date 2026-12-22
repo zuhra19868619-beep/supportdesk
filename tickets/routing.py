@@ -32,20 +32,19 @@ def assign(pk):
     t=Ticket.objects.select_for_update().filter(pk=pk,status="new",ai_enabled=False).first()
     if not t:
         return
-    agents=User.objects.filter(role="manager",is_active=True,operator__isnull=False,
-        presence__seen__gte=timezone.now()-timedelta(seconds=45)).annotate(
-        load=Count("cases",filter=Q(cases__ticket__status__in=["new","in_progress"]))).filter(load__lt=config.capacity).order_by("load","pk")
-    agent=agents.first()
+    from .workforce import choose,Operator
+    agent=choose(config,t)
     if not agent:
         return
     case,_=DeskCase.objects.get_or_create(ticket=t)
     if case.assignee_id:
         return
-    case.assignee=agent
+    case.assignee_id=agent["uid"]
+    Operator.objects.filter(pk=agent["id"]).update(last_pick=timezone.now())
     case.save(update_fields=["assignee"])
     t.status="in_progress"
     t.save(update_fields=["status","updated_at"])
-    DeskEvent.objects.create(ticket=t,kind="assign",detail=f"Минимум активных: {agent.load}, сотрудник #{agent.pk}")
+    DeskEvent.objects.create(ticket=t,kind="assign",detail="{}: {}/{} · #{}".format(config.strategy,agent["load"],agent["limit"],agent["uid"]))
 
 def run_rules():
     for rule in Rule.objects.filter(enabled=True):

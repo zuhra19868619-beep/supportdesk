@@ -192,3 +192,124 @@ class Roles(APITestCase):
         run_rules()
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.desk.assignee,self.op)
+
+    def test_followups_and_analytics(self):
+        from django.utils import timezone
+        from datetime import timedelta
+        from .models import Comment
+        self.ticket.ai_enabled=False
+        self.ticket.save()
+        for actor,minutes in [(self.head,20),(self.user,12),(self.user,1)]:
+            c=self.ticket.comments.create(author=actor,text="Вопрос")
+            Comment.objects.filter(pk=c.pk).update(created_at=timezone.now()-timedelta(minutes=minutes))
+        url="/api/control/"
+        row=self.client.get(url+"?view=monitor").data["rows"][0]
+        self.assertTrue(720<=row["age"]<730)
+        for q in ["Сколько обращений сегодня?","В какое время пик?","Кто быстрее?"]:
+            data=self.client.post(url,{"op":"ask","value":q}).data["entries"][-1]
+            self.assertEqual(data["stats"]["total"],1)
+            self.assertEqual(data["stats"]["hours"][0]["n"],1)
+            self.assertIn("agent",data["stats"]["staff"][0])
+
+    def test_broadcast_guard(self):
+        from .models import Incident
+        i=Incident.objects.create(topic="Вход",category=self.ticket.category)
+        i.cases.add(self.ticket)
+        url="/api/control/"
+        body=dict(ids=[self.ticket.pk],text="Сервис восстановлен",key="d97ba09b-acbc-4959-a1d2-e3bac18d7071")
+        def send():
+            return self.client.post(url,dict(op="incident_message",id=i.pk,value=body),format="json").status_code
+        self.assertEqual(send(),400)
+        body.update(confirm=True,ids=[99999999])
+        self.assertEqual(send(),400)
+        body.update(ids=[self.ticket.pk])
+        self.assertEqual(send(),200)
+        self.assertEqual(send(),200)
+        self.assertEqual(self.ticket.comments.count(),1)
+        self.client.force_authenticate(self.op)
+        self.assertEqual(send(),403)
+
+    def test_quality_review(self):
+        from unittest.mock import patch
+        from django.utils import timezone
+        from .review import QualityReview,process
+        import json
+        self.ticket.status="closed"
+        self.ticket.save()
+        self.ticket.comments.create(author=self.head,text="Спасибо за вопрос")
+        job=QualityReview.objects.create(ticket=self.ticket,due=timezone.now())
+        raw=dict(polite=dict(score=80,quote="Спасибо за вопрос"),clarity=dict(score=90,quote="Несуществующая фраза"))
+        with patch("tickets.review.compose",return_value=json.dumps(raw)):
+            self.assertTrue(process())
+            self.assertFalse(process())
+        job.refresh_from_db()
+        self.assertNotIn("clarity",job.result)
+        self.assertEqual(self.client.get("/api/control/?view=reviews").data["items"][0]["score"],80)
+        payload=dict(op="review",id=self.ticket.pk,value=dict(score=70,comment="Проверено"))
+        self.client.force_authenticate(self.op)
+        self.assertEqual(self.client.post("/api/control/",payload,format="json").status_code,403)
+        self.client.force_authenticate(self.head)
+        self.assertEqual(self.client.post("/api/control/",payload,format="json").status_code,200)
+        job.refresh_from_db()
+        self.assertEqual(job.override,70)
+        self.assertEqual(job.result["polite"]["score"],80)
+
+    def test_analyst_grant(self):
+        from unittest.mock import patch
+        from .models import Operator
+        url="/api/control/"
+        payload=dict(op="grant",id=Operator.objects.get(user=self.op).pk,value=True)
+        own=self.client.post(url,dict(op="ask",value="Отчёт")).data["id"]
+        self.assertEqual(self.client.post(url,payload).status_code,200)
+        self.client.force_authenticate(User.objects.get(pk=self.op.pk))
+        self.assertEqual(self.client.get(url+"?view=reports").data["stats"]["links"],[])
+        self.assertEqual(self.client.get(url+"?view=thread&id="+str(own)).status_code,404)
+        self.assertEqual(self.client.get(url+"?view=reviews").status_code,403)
+        self.assertEqual(self.client.post(url,payload).status_code,403)
+        with patch("tickets.writing.compose",return_value="count") as model:
+            item=self.client.post(url,dict(op="ask",value="Каков объём очереди за неделю?")).data["entries"][0]
+            self.assertIn("Поступило: 1",item["answer"])
+            self.assertEqual(item["stats"]["links"],[])
+            model.assert_called_once()
+        with patch("tickets.writing.compose",return_value="999 обращений"):
+            result=self.client.post(url,dict(op="ask",value="Как дела?")).data["entries"][0]
+            self.assertNotIn("999",result["answer"])
+        self.client.force_authenticate(self.head)
+        self.client.post(url,dict(payload,value=False),format="json")
+        self.client.force_authenticate(User.objects.get(pk=self.op.pk))
+        self.assertEqual(self.client.get(url+"?view=reports").status_code,403)
+
+    def test_workforce_schedule_and_permissions(self):
+        from .workforce import on_shift,Operator
+        from .models import Presence
+        from .routing import assign
+        from datetime import datetime
+        from django.utils import timezone
+        profile=dict(days=[0],start=20,end=4,state="На перерыве",limit=2,skills={},languages=["ru"])
+        self.assertTrue(on_shift(profile,datetime(2026,12,22,2)))
+        self.assertFalse(on_shift(profile,datetime(2026,12,22,10)))
+        url="/api/control/"
+        op=Operator.objects.get(user=self.op)
+        data=dict(op="workforce",id=op.pk,value=profile)
+        self.assertEqual(self.client.post(url,data,format="json").status_code,200)
+        self.client.post(url,dict(op="strategy",value="smart"))
+        Presence.objects.create(user=self.op,seen=timezone.now())
+        Ticket.objects.filter(pk=self.ticket.pk).update(ai_enabled=False)
+        assign(self.ticket.pk)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status,"new")
+        self.assertFalse(self.client.get(url+"?view=monitor").data["staff"][0]["available"])
+        self.client.force_authenticate(self.op)
+        self.assertEqual(self.client.post(url,data,format="json").status_code,403)
+
+    def test_edit_preview(self):
+        from unittest.mock import patch
+        url="/api/desk/write/"
+        data=dict(ticket=self.ticket.pk,mode="polite",text="Напишите ещё раз")
+        with patch("tickets.desk.compose",return_value="Уточните, пожалуйста.") as ai:
+            self.client.force_authenticate(self.op)
+            self.assertEqual(self.client.post(url,data).status_code,403)
+            ai.assert_not_called()
+            self.client.force_authenticate(self.head)
+            self.assertEqual(self.client.post(url,data).status_code,200)
+            self.assertEqual(self.ticket.comments.count(),0)

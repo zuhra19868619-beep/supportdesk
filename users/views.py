@@ -61,5 +61,5 @@ class CurrentUserView(APIView):
             'id': request.user.id,
             'username': request.user.username,
             'email': request.user.email,
-            'role': request.user.role, 'chief':chief(request.user),
+            'role': request.user.role, 'chief':chief(request.user), 'analytics':getattr(getattr(request.user,'operator',None),'analytics',False),
         })

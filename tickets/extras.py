@@ -49,6 +49,9 @@ def make_article(pk):
 
 
 def queue_article(pk):
+    from .models import QualityReview
+    from django.utils import timezone
+    QualityReview.objects.get_or_create(ticket_id=pk,defaults={"due":timezone.now()})
     def work():
         try:
             close_old_connections()

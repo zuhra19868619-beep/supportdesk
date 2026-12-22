@@ -165,6 +165,20 @@ class DeskViewSet(viewsets.GenericViewSet):
 
     @action(detail=False, methods=['post'], throttle_classes=[DraftLimit])
     def write(self, request):
+        mode=request.data.get("mode")
+        if mode is not None:
+            from .retrieval import retrieve
+            mode=serializers.ChoiceField(choices=["grammar","short","detail","simple","polite","formal","verify","en","ru","uz","rewrite"]).run_validation(mode)
+            ticket=get_object_or_404(Ticket,pk=serializers.IntegerField(min_value=1).run_validation(request.data.get("ticket")))
+            require_owner(request.user,ticket)
+            draft=serializers.CharField(min_length=3,max_length=3000).run_validation(request.data.get("text"))
+            if mode=="verify":
+                q=ticket.comments.filter(author=ticket.author).order_by("-pk").values_list("text",flat=True).first() or ticket.description
+                passages=retrieve(q)[:2]
+                if not passages:
+                    return Response({"text":"Нет подходящих опубликованных статей. Проверьте ответ вручную."})
+                draft=dict(question=q[:600],draft=draft,articles=[p["text"][:900] for p in passages])
+            return Response({"text":compose(mode,draft)})
         kind = serializers.ChoiceField(choices=['article','template','rewrite','sample','example']).run_validation(request.data.get('kind'))
         text = serializers.CharField(min_length=3, max_length=6000).run_validation(request.data.get('text'))
         return Response({'text':compose(kind, text)})

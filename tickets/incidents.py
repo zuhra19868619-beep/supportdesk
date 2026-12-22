@@ -31,7 +31,12 @@ def scan():
             if Incident.objects.filter(category_id=cat,topic=topic,active=False,cases__pk__in=[p for p,u in rows]).exists():
                 continue
             obj,created=Incident.objects.select_for_update().get_or_create(active=True,topic=topic,category_id=cat)
-            obj.cases.add(*(pk for pk,uid in rows))
+            excluded=set(obj.excluded.values_list("pk",flat=True))
+            keep=[(pk,uid) for pk,uid in rows if pk not in excluded]
+            n=len({uid for pk,uid in keep})
+            if n<threshold:
+                continue
+            obj.cases.add(*(pk for pk,uid in keep))
             severity="Критический" if n>=threshold*3 else "Высокий" if n>=threshold*2 else "Средний"
             if created or obj.severity!=severity:
                 obj.severity=severity

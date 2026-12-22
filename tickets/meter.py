@@ -7,12 +7,14 @@ from django.core.cache import cache
 from django.db import DatabaseError
 from .models import ModelCall, Policy
 
-FEATURES=("brief","solution","voice","translate","rewrite","article","template","note","task","example","sample")
+FEATURES=("analyst","quality","brief","solution","voice","translate","rewrite","article","template","note","task","example","sample")
 slots=threading.BoundedSemaphore(4)
 background=threading.BoundedSemaphore(2)
 
 
 def invoke(feature,url,**options):
+    if feature in ("grammar","short","detail","simple","formal","polite","verify"):
+        feature="rewrite"
     if feature in ("en","uz","ru"):
         feature="translate"
     if feature in (Policy.objects.filter(pk=1).values_list("disabled_features",flat=True).first() or []):
@@ -23,7 +25,7 @@ def invoke(feature,url,**options):
     tokens=None
     try:
         key=None
-        if feature in ("brief","translate"):
+        if feature in ("brief","translate","analyst"):
             key="sd:"+hashlib.sha256(json.dumps(options["json"],sort_keys=True).encode()).hexdigest()
             previous=cache.get(key)
             if previous is not None:

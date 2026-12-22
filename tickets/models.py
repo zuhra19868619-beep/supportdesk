@@ -86,8 +86,10 @@ class Attachment(models.Model):
 
 
 class Policy(models.Model):
+    strategy=models.CharField(max_length=20,default="load")
     auto_assign = models.BooleanField(default=False)
     capacity = models.PositiveSmallIntegerField(default=5)
+    weights = models.JSONField(default=dict,blank=True)
     threshold = models.PositiveSmallIntegerField(default=5)
     targets = models.JSONField(default=list,blank=True)
     disabled_features = models.JSONField(default=list,blank=True)
@@ -98,6 +100,9 @@ class Policy(models.Model):
 
 
 class Operator(models.Model):
+    preferences=models.JSONField(default=dict,blank=True)
+    last_pick=models.DateTimeField(null=True,blank=True)
+    analytics=models.BooleanField(default=False)
     user = models.OneToOneField('users.User', on_delete=models.CASCADE)
 
 
@@ -126,6 +131,7 @@ class ReportThread(models.Model):
 
 
 class Incident(models.Model):
+    excluded=models.ManyToManyField(Ticket,related_name="excluded_incidents",blank=True)
     topic=models.CharField(max_length=120)
     category=models.ForeignKey(Category,on_delete=models.PROTECT)
     opened=models.DateTimeField(auto_now_add=True)
@@ -152,3 +158,14 @@ class Rule(models.Model):
     priority=models.PositiveSmallIntegerField()
     raise_to=models.PositiveSmallIntegerField()
     processed=models.ManyToManyField(Ticket,blank=True)
+
+
+class QualityReview(models.Model):
+    ticket=models.OneToOneField(Ticket,on_delete=models.CASCADE,related_name="review")
+    due=models.DateTimeField(db_index=True)
+    attempts=models.PositiveSmallIntegerField(default=0)
+    result=models.JSONField(default=dict)
+    status=models.CharField(max_length=16,default="pending")
+    override=models.PositiveSmallIntegerField(null=True)
+    comment=models.CharField(max_length=1000,blank=True)
+    reviewer=models.ForeignKey("users.User",null=True,on_delete=models.SET_NULL)

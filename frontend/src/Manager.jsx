@@ -1,4 +1,4 @@
-import Recorder from "./Recorder"
+import DraftTools from "./DraftTools"; import Recorder from "./Recorder"
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {
   Search, Bell, ChevronDown, MessageSquare, Inbox, Users, Layers, Copy, BookOpen, ChartColumn,
@@ -19,7 +19,7 @@ import {Tone} from "./Advice"
 import {warning} from "./warning"
 import Control from "./Control"
 import Demo from "./Demo"
-const pages={demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",reports:"Аналитик",usage:"Использование ИИ",audit:"Журнал действий"}
+const pages={workforce:"Смены и распределение",grants:"Права аналитика",reviews:"Проверки диалогов",demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",reports:"ИИ-аналитик",usage:"Использование ИИ",audit:"Журнал действий"}
 const sections={...pages,aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
 const initial={mine:0,unread:0,status:'',category:'',agent:'',q:'',old:0,page:1}
 const day=v=>new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'})
@@ -229,14 +229,6 @@ export default function Manager({me}){
       screen('chat')
     })
   }
-  function rewrite(){
-    assist('ответ',async()=>{
-      const data=await post('/desk/write/',{kind:'rewrite',text:draft})
-      if(window.confirm('Заменить черновик на этот вариант?\n\n'+data.text)){
-        write(old=>({...old,[id]:data.text}))
-      }
-    })
-  }
   function teamDraft(mode,field){
     if(mode==='note' && note && !window.confirm('Заменить текст заметки?'))return
     assist(mode==='task'?'задачу':'заметку',async()=>{
@@ -312,6 +304,7 @@ export default function Manager({me}){
         {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
       {lead&&<button className="mx-nav" onClick={()=>modal('aiSettings')}><Sparkles/>Настройки ИИ</button>}
       {lead&&overview&&<button className="mx-nav" role="switch" aria-checked={overview.enabled} disabled={busy} onClick={setAI}><Sparkles/>Автоответы <em>{overview.enabled?"Вкл":"Выкл"}</em></button>}
+      {!lead&&me.analytics&&<button className="mx-nav" onClick={()=>modal("reports")}>ИИ-аналитик</button>}
       {lead&&<details><summary className="mx-nav">Управление</summary>{Object.entries(pages).map(([k,title])=><button className="mx-nav" key={k} onClick={()=>modal(k)}>{title}</button>)}</details>}
       <div className="mx-art"/>
     </nav>
@@ -384,7 +377,7 @@ export default function Manager({me}){
         {lead&&<button disabled={busy} onClick={()=>modal('assign')}><Users/>Передать</button>}
             </div>
             {!closed&&warning(draft)&&<small role="status">{warning(draft)}</small>}
-            {draft.trim().length>=3&&!closed&&<button className="mx-rewrite" type="button" disabled={busy} title="Текст отправится модели Cloudflare" onClick={rewrite}><Sparkles/>Улучшить черновик</button>}
+            {draft.trim().length>=3&&!closed&&<DraftTools key={id} ticket={id} text={draft} apply={v=>write(old=>({...old,[id]:v}))}/>}
             {upload&&<button className="mx-reset" onClick={()=>attach(old=>({...old,[id]:null}))}>{upload.name} <X/></button>}
             {emoji&&<div className="mx-emojis">{['🙂','👍','🙏','✅','❤️','👋','😊','🙌'].map(x=><button key={x} onClick={()=>insert(x)}>{x}</button>)}</div>}
             {!closed&&<form className="mx-compose" onSubmit={send}>
@@ -433,6 +426,7 @@ export default function Manager({me}){
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>
+        {!lead&&me.analytics&&panel==="reports"&&<Control view="reports"/>}
         {lead&&panel==="demo"&&<Demo/>}
         {lead&&panel!=="demo"&&Object.hasOwn(pages,panel)&&<Control key={panel} view={panel} jump={key=>{modal();select(key);screen("chat")}}/>}
         {panel==='aiSettings'&&lead&&overview&&<form onSubmit={e=>{

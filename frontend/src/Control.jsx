@@ -1,3 +1,6 @@
+import Incident from "./Incident"
+import Workforce from "./Workforce"
+import Report from "./Report"
 import {useEffect,useState} from "react"
 import {api,post} from "./api"
 const levels=["Низкий","Обычный","Высокий","Срочный","Критический"]
@@ -34,9 +37,15 @@ export default function Control({view,jump,customer}){
     {["reports","usage","quality"].includes(view)&&<label>Последние <select value={days} onChange={e=>{period(+e.target.value);set(null)}}>{[1,7,30].map(n=><option key={n} value={n}>{n} сут.</option>)}</select></label>}
     {error&&<p role="alert">{error} <button onClick={()=>{warn("");refresh(n=>n+1)}}>Повторить</button></p>}
     {!data&&!error&&<p>Загрузка…</p>}
+    {view==="grants"&&data&&<>
+      <p>Доступ к сводным показателям всей команды и собственным диалогам. Обновите страницу сотрудника после изменения.</p>
+      {!data.length&&<p>Нет активных сотрудников</p>}
+      {data.map(x=><label key={x.pk}><input type="checkbox" disabled={busy} checked={x.analytics} onChange={e=>act("grant",e.target.checked,x.pk)}/>{x.user__username}</label>)}
+    </>}
+    {view==="workforce"&&data&&<Workforce data={data} act={act} busy={busy}/>}
     {view==="rules"&&data&&<>
       <form onSubmit={e=>{e.preventDefault();act("assign_mode",e.target.active.checked,e.target.capacity.value)}}>
-        <label><input name="active" type="checkbox" defaultChecked={data.auto}/> Назначать наименее загруженному сотруднику в сети</label>
+        <label><input name="active" type="checkbox" defaultChecked={data.auto}/> Автоназначение по выбранной стратегии</label>
         <label>Лимит чатов<input type="number" required name="capacity" defaultValue={data.capacity} min="1" max="100"/></label>
         <button disabled={busy}>Сохранить</button>
       </form>
@@ -47,6 +56,28 @@ export default function Control({view,jump,customer}){
         <button disabled={busy} value="preview">Проверить</button><button disabled={busy} value="rule">Создать выключенным</button>
       </form>
       {data.items.map(i=><label key={i.id}><input type="checkbox" checked={i.enabled} disabled={busy} onChange={e=>act("enable",e.target.checked,i.id)}/>#{i.id} · {i.minutes} мин · {levels[i.priority]} → {levels[i.raise_to]}</label>)}
+    </>}
+    {view==="reviews"&&data&&<>
+      <small>Рекомендация, не основание для санкций. Последние 40 проверок. Итог рассчитан по текущим весам доступных оценок.</small>
+      <details><summary>Веса критериев</summary>
+        <form onSubmit={e=>{e.preventDefault();act("weights",Object.fromEntries(new FormData(e.target)))}}>
+          {Object.entries(data.labels).map(([k,label])=><label key={k}>{label}<input required type="number" name={k} min="0" max="100" defaultValue={data.weights[k]??1}/></label>)}
+          <button disabled={busy}>Сохранить</button>
+        </form></details>
+      {!data.items.length&&<p>Завершённых диалогов на проверке пока нет</p>}
+      {data.items.map(i=><details key={i.ticket_id}><summary>#{i.ticket_id} · {i.status==="ready"?(i.score??"Недостаточно данных"):i.status==="failed"?"Ошибка анализа":"В очереди"}</summary>
+        <button onClick={()=>jump(i.ticket_id)}>Перейти в чат</button>
+        {i.status==="ready"&&<>
+          {Object.entries(data.labels).map(([k,label])=><p key={k}>{label}: {i.result[k]?<>{i.result[k].score} · «{i.result[k].quote}» · {i.result[k].reason}</>:"Недостаточно данных"}</p>)}
+          <p>{i.result.advice}</p>
+          {i.override!=null&&<p>Руководитель: {i.override} · {i.comment}</p>}
+          <form onSubmit={e=>{e.preventDefault();act("review",Object.fromEntries(new FormData(e.target)),i.ticket_id)}}>
+            <input type="number" required min="0" max="100" name="score" placeholder="0–100"/>
+            <textarea required maxLength={1000} name="comment" placeholder="Обоснование"/>
+            <button disabled={busy}>Пересмотреть</button>
+          </form>
+        </>}
+      </details>)}
     </>}
     {view==="quality"&&data&&<>
       <small>По первому ответившему сотруднику. Оценка относится ко всему чату.</small>
@@ -75,10 +106,17 @@ export default function Control({view,jump,customer}){
       {data.rows.map(i=><section key={i.pk}><b>#{i.pk} · {i.topic} · {i.severity}</b>
         <p>Клиентов: {i.users} · Обращений: {i.tickets}</p>
         <small>{new Date(i.first).toLocaleString()} — {new Date(i.last).toLocaleString()}</small>
+        <Incident item={i} jump={jump} refresh={refresh}/>
         <select disabled={busy} value={i.state} onChange={e=>act("incident",e.target.value,i.pk)}>{data.states.map(s=><option key={s}>{s}</option>)}</select>
       </section>)}
     </>}
     {view==="monitor"&&data&&<>
+      <p>Активно: {data.active} · Критические инциденты: {data.critical} · Доступно: {data.staff.filter(x=>x.available).length}</p>
+      {data.staff.map(a=><details key={a.id}><summary>{a.name} · {a.state} · {a.load}/{a.limit}</summary>
+        <progress value={a.load} max={a.limit}/> {Math.round(100*a.load/a.limit)}% · {a.working?"На смене":"Вне смены"}
+        <div>{a.links.map(k=><button key={k} onClick={()=>jump(k)}>#{k}</button>)}</div>
+      </details>)}
+
       <b>Ожидают: {data.waiting} · С ИИ: {data.ai}</b>
       <details><summary>Нормативы SLA · минуты, 24/7</summary>
         <form onSubmit={e=>{e.preventDefault();act("targets",Array.from(new FormData(e.currentTarget).values()).map(Number))}}>
@@ -99,6 +137,7 @@ export default function Control({view,jump,customer}){
     </>}
     {view==="audit"&&data&&(!data.length?<p>Нет событий</p>:data.map((r,i)=><section key={i}>{new Date(r.created).toLocaleString()} · {r.actor__username} · {r.kind} {r.ticket_id&&"#"+r.ticket_id} {r.detail}</section>))}
     {view==="reports"&&data&&<>
+      <Report data={data.stats} jump={jump}/>
       <b>За {days} сут.: {data.stats.total} · Изменение: {data.stats.change===null?"нет базы":data.stats.change+"%"}</b>
       {data.stats.categories.map(c=><label key={c.category__name}>{c.category__name} <progress value={c.n} max={data.stats.total}/> {c.n}</label>)}
       <button onClick={()=>select(null)}>Новый диалог</button>
@@ -110,8 +149,8 @@ export default function Control({view,jump,customer}){
       }}><option value="">История</option>{data.threads.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select>
       {chat&&<div><button onClick={()=>{const name=prompt("Новое название");if(name)act("rename",name,chat.id)}}>Переименовать</button>
       <button onClick={()=>{if(confirm("Удалить личный диалог?"))act("remove",null,chat.id)}}>Удалить</button></div>}
-      {chat?.entries.map((x,i)=><section key={i}><b>{x.question}</b><p>{x.answer}</p><small>{new Date(x.stats.start).toLocaleString()} — {new Date(x.stats.end).toLocaleString()} · {x.stats.total} обращений</small></section>)}
-      <div>{["Отчёт","Сравнить","Частые категории","Оценки"].map(q=><button key={q} disabled={busy} onClick={()=>act("ask",q,chat?.id)}>{q}</button>)}</div>
+      {chat?.entries.map((x,i)=><section key={i}><b>{x.question}</b><p>{x.answer}</p><small>{new Date(x.stats.start).toLocaleString()} — {new Date(x.stats.end).toLocaleString()} · {x.stats.total} обращений</small>{x.stats.hours&&<Report data={x.stats} jump={jump}/>}</section>)}
+      <div>{["Отчёт","Сравнить","Частые категории","Оценки","Кто быстрее?","В какое время пик?"].map(q=><button key={q} disabled={busy} onClick={()=>act("ask",q,chat?.id)}>{q}</button>)}</div>
       <form onSubmit={e=>{e.preventDefault();act("ask",e.target.question.value,chat?.id);e.target.reset()}}>
         <input required maxLength={300} name="question" placeholder="Вопрос за выбранный период"/><button disabled={busy}>Рассчитать</button>
       </form>
