@@ -15,6 +15,7 @@ from .models import Article, DeskCase, Presence, ReplyTemplate, TeamEntry, Attac
 
 
 RELEASE_MIGRATIONS = (
+    "0024_draftschedule_ticket_draft_checked",
     '0014_ticket_rating_requested',
     '0015_modelcall_policy_disabled_features_policy_targets_and_more',
     '0016_policy_threshold_incident',

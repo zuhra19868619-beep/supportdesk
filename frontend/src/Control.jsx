@@ -89,6 +89,13 @@ export default function Control({view,jump,customer}){
       {data.history.map(t=><button key={t.id} onClick={()=>jump(t.id)}>#{t.id} · {t.title} · {new Date(t.created_at).toLocaleDateString()}</button>)}
     </>}
     {view==="versions"&&data&&<>
+      <section>
+        <button role="switch" aria-checked={Boolean(data.schedule?.enabled)} disabled={busy} onClick={()=>act("draft_clock",!data.schedule?.enabled)}>
+          <span className="aiPill">{data.schedule?.enabled?"Вкл":"Выкл"}</span> ИИ · Авточерновики каждые 5 мин
+        </button>
+        <p>До одной статьи из решённых обращений за цикл. Только после проверки менеджером статья попадёт в ответы.</p>
+        <small>{data.schedule?.status||"Выключено"} {data.schedule?.due&&" · Проверка: "+new Date(data.schedule.due).toLocaleTimeString()}</small>
+      </section>
       <b>На проверку в базе знаний</b>
       {data.drafts.map(t=><p key={t.id}>#{t.id} · {t.title}</p>)}
       <b>История изменений</b>

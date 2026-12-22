@@ -1,13 +1,11 @@
 import base64
 import binascii
-import logging
 import os
 import re
-import threading
 
 import requests
 from .meter import invoke
-from django.db import transaction, close_old_connections
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 from rest_framework.decorators import action
@@ -18,7 +16,6 @@ from .team import require_owner, chief
 from .writing import compose, WriterUnavailable
 
 END = ('closed','resolved')
-slots = threading.BoundedSemaphore(2)
 
 
 def transcript(ticket, solution=False):
@@ -31,15 +28,25 @@ def transcript(ticket, solution=False):
     return re.sub(r'\S+@\S+|https?://\S+|\d{4,}', '[скрыто]', '\n'.join(reversed(lines))[-6000:])
 
 
-def make_article(pk):
+def make_article(pk, lease=None):
     t = Ticket.objects.get(pk=pk)
     if t.solution_draft_id or t.status not in END or not t.comments.filter(author__role='manager').exists():
         return False
     source = transcript(t, True)
-    result = compose('solution',source)
+    from .draft_clock import sanitized
+    cleaned = sanitized(t, source)
+    if not cleaned:
+        return False
+    result = compose('solution',cleaned)
     if result.upper().startswith('SKIP') or len(result)<20:
         return False
     with transaction.atomic():
+        if lease is not None:
+            from .models import DraftSchedule
+            if not DraftSchedule.objects.select_for_update().filter(pk=1,enabled=True,due=lease).exists():
+                return False
+        if Article.objects.filter(body=result).exists():
+            return False
         current = Ticket.objects.select_for_update().get(pk=pk)
         if current.status not in END or current.solution_draft_id or source != transcript(current, True):
             return False
@@ -52,20 +59,6 @@ def queue_article(pk):
     from .models import QualityReview
     from django.utils import timezone
     QualityReview.objects.get_or_create(ticket_id=pk,defaults={"due":timezone.now()})
-    def work():
-        try:
-            close_old_connections()
-            make_article(pk)
-        except Exception:
-            logging.getLogger(__name__).warning('Draft unavailable for ticket %s',pk)
-        finally:
-            close_old_connections()
-            slots.release()
-    if slots.acquire(blocking=False):
-        try:
-            threading.Thread(target=work,daemon=True).start()
-        except RuntimeError:
-            slots.release()
 
 
 def audio_bytes(data, name):

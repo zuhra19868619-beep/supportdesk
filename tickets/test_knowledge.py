@@ -93,6 +93,7 @@ class KnowledgeTests(APITestCase):
         self.assertIn('Источник: Как вернуть товар', output)
         self.assertNotIn('DRAFT', str(call.call_args))
         self.assertEqual(answer({'source': 0, 'quote': '90 дней', 'answer': '90 дней'}), NO_ANSWER)
+        self.assertEqual(answer({"source":0,"quote":"14 дней","answer":"Верните товар за 90 дней."}), NO_ANSWER)
         self.assertEqual(answer({}), NO_ANSWER)
         call.return_value.json.side_effect = ValueError()
         self.assertIn('Срок возврата 14 дней.', generate_ai_response(question))

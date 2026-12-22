@@ -82,7 +82,9 @@ class Control(APIView):
             return Response(dict(auto=config.auto_assign,capacity=config.capacity,items=list(Rule.objects.order_by("-pk").values("id","minutes","priority","raise_to","enabled")[:100])))
         if view=="versions":
             from .models import Revision,Article
-            return Response(dict(versions=list(Revision.objects.order_by("-pk").values("id","title","saved","actor__username")[:50]),
+            from .models import DraftSchedule
+            schedule=DraftSchedule.objects.filter(pk=1).values("enabled","due","status").first()
+            return Response(dict(schedule=schedule,versions=list(Revision.objects.order_by("-pk").values("id","title","saved","actor__username")[:50]),
                 drafts=list(Article.objects.filter(published=False).order_by("-updated_at").values("title","id")[:50])))
         if view=="customer":
             pk=serializers.IntegerField(min_value=1).run_validation(request.query_params.get("id"))
@@ -195,7 +197,19 @@ class Control(APIView):
         config=Policy.objects.select_for_update().get(pk=1)
         ticket=None
         detail=""
-        if op=="workforce":
+        if op=="draft_clock":
+            from .models import DraftSchedule
+            from .draft_clock import INTERVAL
+            from django.utils.timezone import now
+            enabled=serializers.BooleanField().run_validation(d.get("value"))
+            job,_=DraftSchedule.objects.select_for_update().get_or_create(pk=1)
+            if job.enabled!=enabled:
+                job.enabled=enabled
+                job.due=now()+INTERVAL if enabled else None
+                job.status="Ожидает проверки" if enabled else "Выключено"
+                job.save()
+            detail=str(enabled)
+        elif op=="workforce":
             from .workforce import Operator,Preferences
             row=get_object_or_404(Operator.objects.select_for_update(),pk=serializers.IntegerField(min_value=1).run_validation(d.get("id")))
             form=Preferences(data=d.get("value"))

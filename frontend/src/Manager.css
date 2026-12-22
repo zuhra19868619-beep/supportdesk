@@ -338,3 +338,14 @@
 
 .mx .softDraft{flex:none;max-height:19dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .mx .softDraft button{border:1px solid #ac9fff77;color:white;background:#634bd8;border-radius:9px;padding:7px 11px;margin:3px}
+
+.mx .draftMeter{display:block;flex:none;padding:4px 10px;border-radius:9px;font-weight:600;font-size:12px;background:#182349;color:#cad6ff}
+.mx .draftMeter.kind{background:#134444;color:#92ffdb}
+.mx .draftMeter.sharp{background:#553f29;color:#ffda8d}
+.mx .draftMeter.danger{background:#652e49;color:#ffbac8}
+.mx .aiPill{display:inline-flex;gap:5px;align-items:center;padding:4px 7px;border-radius:20px;background:#4b435f;color:#fff;white-space:nowrap;font-size:11px}
+.mx .aiPill:before{content:"";height:8px;width:8px;border-radius:50%;background:#acadc8}
+.mx [aria-checked=true] .aiPill{background:#135750;color:#bcffed}
+.mx [aria-checked=true] .aiPill:before{background:#51ffbf}
+.mx .mx-head .chatToggle{width:auto;flex:none;padding:1px}
+@media(max-width:640px){.mx .mx-head:has(.chatToggle){flex-wrap:wrap;height:auto;row-gap:3px}}

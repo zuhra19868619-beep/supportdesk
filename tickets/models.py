@@ -10,6 +10,7 @@ class Ticket(models.Model):
     priority = models.PositiveSmallIntegerField(default=1,db_index=True)
     rating_requested = models.BooleanField(default=False)
     rating = models.PositiveSmallIntegerField(null=True,blank=True)
+    draft_checked = models.DateTimeField(null=True, blank=True)
     solution_draft = models.OneToOneField('Article',null=True,blank=True,on_delete=models.SET_NULL)
     STATUS_CHOICES = [
         ('new', 'New'),
@@ -171,3 +172,9 @@ class QualityReview(models.Model):
     override=models.PositiveSmallIntegerField(null=True)
     comment=models.CharField(max_length=1000,blank=True)
     reviewer=models.ForeignKey("users.User",null=True,on_delete=models.SET_NULL)
+
+
+class DraftSchedule(models.Model):
+    enabled = models.BooleanField(default=False)
+    due = models.DateTimeField(null=True)
+    status = models.CharField(max_length=120, default="Выключено")

@@ -16,7 +16,7 @@ import './Manager.css'
 
 const states={new:'Новая',in_progress:'В работе',resolved:'Решено',closed:'Закрыто'}
 import {Tone,Badge} from "./Advice"
-import {warning} from "./warning"
+import {warning,draftTone} from "./warning"
 import Control from "./Control"
 import Demo from "./Demo"
 const pages={workforce:"Смены и распределение",grants:"Права аналитика",reviews:"Проверки диалогов",demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",reports:"ИИ-аналитик",usage:"Использование ИИ",audit:"Журнал действий"}
@@ -206,6 +206,7 @@ export default function Manager({me}){
       pick(ticket);remember(ticket);screen('chat');modal();stick.current=true
     })
   }
+  const toneHint=draftTone(draft||'')
   function ai(){
     if(!chat||closed)return
     run(async()=>{await post(base+'route/',{mode:chat.ai?'manager':'ai'});modal()})
@@ -304,7 +305,7 @@ export default function Manager({me}){
         <Icon/>{name}{n!=null&&<em>{n}</em>}</button>)}
         {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
       {lead&&<button className="mx-nav" onClick={()=>modal('aiSettings')}><Sparkles/>Настройки ИИ</button>}
-      {lead&&overview&&<button className="mx-nav" role="switch" aria-checked={overview.enabled} disabled={busy} onClick={setAI}><Sparkles/>Автоответы <em>{overview.enabled?"Вкл":"Выкл"}</em></button>}
+      {lead&&overview&&<button className="mx-nav" role="switch" aria-checked={overview.enabled} disabled={busy} onClick={setAI}><Sparkles/>ИИ · Автоответы <em className="aiPill">{overview.enabled?"Вкл":"Выкл"}</em></button>}
       {!lead&&me.analytics&&<button className="mx-nav" onClick={()=>modal("reports")}>ИИ-аналитик</button>}
       {lead&&<details><summary className="mx-nav">Управление</summary>{Object.entries(pages).map(([k,title])=><button className="mx-nav" key={k} onClick={()=>modal(k)}>{title}</button>)}</details>}
       <div className="mx-art"/>
@@ -352,6 +353,7 @@ export default function Manager({me}){
               <Avatar name={chat.owner}/><div className="mx-name"><b>{chat.owner}</b><Badge value={mood?.tone} ai={mood?.toneAI}/><small><i className={chat.online?'live':''}/>{chat.online?'Онлайн':'Не в сети'} · #{id}</small></div>
               <span className="mx-category"><Folder/>{categories.find(c=>c.id===chat.category)?.name}</span>
               {statusPicker}
+              {lead&&!closed&&<button className="chatToggle" role="switch" aria-label="ИИ в этом чате" aria-checked={chat.ai} disabled={busy} onClick={ai} title="Автоответы в этом чате"><span className="aiPill">ИИ {chat.ai?"Вкл":"Выкл"}</span></button>}
               <Button icon={Info} label="Информация" onClick={()=>screen('info')}/>
               <Button icon={Ellipsis} label="Ещё" onClick={()=>modal('more')}/>
             </div>
@@ -377,6 +379,7 @@ export default function Manager({me}){
               <button disabled={busy} onClick={()=>change('status',closed?'in_progress':'closed')}><Check/>{closed?'Открыть':'Закрыть'}</button>
         {lead&&<button disabled={busy} onClick={()=>modal('assign')}><Users/>Передать</button>}
             </div>
+            {!closed&&toneHint&&<small role="status" className={"draftMeter "+toneHint[0]} title={toneHint[2]+" Предварительно, по словам."}>Тон ответа · {toneHint[1]}</small>}
             {!closed&&warning(draft)&&<small role="status" className="riskDraft">{warning(draft)}</small>}
             {draft.trim().length>=3&&!closed&&<DraftTools key={id} ticket={id} text={draft} apply={v=>write(old=>({...old,[id]:v}))}/>}
             {upload&&<button className="mx-reset" onClick={()=>attach(old=>({...old,[id]:null}))}>{upload.name} <X/></button>}

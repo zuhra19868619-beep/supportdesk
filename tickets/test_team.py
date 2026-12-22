@@ -351,3 +351,47 @@ class Roles(APITestCase):
     def test_release_schema(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get("/api/ready/").json(),dict(ready=True,schema_current=True))
+
+    def test_clock(self):
+        from .draft_clock import tick, INTERVAL
+        from .models import DraftSchedule, Article
+        from django.utils import timezone
+        from unittest.mock import patch
+        self.ticket.status="resolved"
+        self.ticket.save()
+        self.ticket.comments.create(author=self.head,text="Выберите настройки профиля и нажмите сохранить.")
+        url="/api/control/"
+        data=dict(op="draft_clock",value=True)
+        self.client.force_authenticate(self.op)
+        self.assertEqual(self.client.post(url,data,format="json").status_code,403)
+        self.client.force_authenticate(self.head)
+        self.assertEqual(self.client.post(url,data,format="json").status_code,200)
+        self.assertTrue(self.client.get(url+"?view=versions").data["schedule"]["enabled"])
+        with patch("tickets.extras.compose",return_value="Выберите настройки профиля и нажмите сохранить.") as ai:
+            tick()
+            ai.assert_not_called()
+            DraftSchedule.objects.update(due=timezone.now()-INTERVAL)
+            tick()
+            tick()
+            ai.assert_called_once()
+            self.assertFalse(Article.objects.get().published)
+            self.assertEqual(self.client.post(url,dict(op="draft_clock",value=False),format="json").status_code,200)
+            tick()
+            ai.assert_called_once()
+
+    def test_clock_cancel(self):
+        from .draft_clock import tick
+        from .models import DraftSchedule, Article
+        from django.utils import timezone
+        from unittest.mock import patch
+        self.ticket.status="resolved"
+        self.ticket.save()
+        self.ticket.comments.create(author=self.head,text="Откройте настройки и выберите язык.")
+        DraftSchedule.objects.create(pk=1,due=timezone.now(),enabled=True)
+        def cancel(*args):
+            DraftSchedule.objects.update(enabled=False)
+            return "Откройте настройки и выберите язык."
+        with patch("tickets.extras.compose",side_effect=cancel) as ai:
+            tick()
+            ai.assert_called_once()
+            self.assertFalse(Article.objects.exists())
