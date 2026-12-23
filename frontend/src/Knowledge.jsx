@@ -1,10 +1,10 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useImperativeHandle } from 'react'
 import {BookOpen, Plus, Sparkles} from 'lucide-react'
 import './knowledge.css'
 
 const empty = { title: '', body: '', published: false }
 
-export default function Knowledge({ request, newTrigger, trigger }) {
+export default function Knowledge({ request, newTrigger, trigger, copilot }) {
   const modal = useRef(null)
   const version = useRef(0)
   const [list, setList] = useState({ results: [], count: 0 })
@@ -94,21 +94,21 @@ export default function Knowledge({ request, newTrigger, trigger }) {
     setDirty(true)
   }
 
-  function launch(newArticle) {
+  function launch(newArticle, query='') {
     edit(newArticle ? empty : null)
-    setSearch('')
+    setSearch(query)
     setPage(1)
     setQuestion('')
-    modal.current.showModal()
-    if (!newArticle) load(1, '')
+    if (!modal.current.open) modal.current.showModal()
+    if (!newArticle) return load(1, query)
   }
 
   const topics=['Возврат товара','Сроки доставки','Изменение адреса','Отмена заказа','Оплата картой','Гарантийный ремонт','Промокоды','Проверка статуса заказа','Обмен товара','Получение чека']
   const [topic,setTopic]=useState('')
-  async function example(){
+  async function example(selected=topic.trim()){
     const index=Number(localStorage.getItem('kb-next')||0)%topics.length
-    const subject=topic.trim()||topics[index]
-    if(!topic.trim())localStorage.setItem('kb-next',String((index+1)%topics.length))
+    const subject=selected||topics[index]
+    if(!selected)localStorage.setItem('kb-next',String((index+1)%topics.length))
     setBusy(true)
     setNotice('Готовлю пример…')
     try {
@@ -116,11 +116,12 @@ export default function Knowledge({ request, newTrigger, trigger }) {
       edit({...empty,title:subject,body:data.text})
       setDirty(true)
       setNotice('Учебный пример. Проверьте факты перед публикацией.')
-    }catch(e){setNotice(e.message)}finally{setBusy(false)}
+      return true
+    }catch(e){setNotice(e.message);return false}finally{setBusy(false)}
   }
 
-  async function generate() {
-    const text = article.body.trim()
+  async function generate(source=article.body) {
+    const text = source.trim()
     if (text.length < 3 || text.length > 6000) {
       setNotice('Введите проверенные факты для статьи: от 3 до 6000 символов.')
       return
@@ -133,9 +134,25 @@ export default function Knowledge({ request, newTrigger, trigger }) {
       })
       propose(data.text)
       setNotice('Сравните вариант ИИ с исходными фактами. Статья ещё не сохранена.')
-    } catch (err) { setNotice(err.message) }
+      return true
+    } catch (err) { setNotice(err.message);return false }
     finally { setBusy(false) }
   }
+
+  useImperativeHandle(copilot,()=>({
+    async run(section,value){
+      if (busy) throw new Error("Дождитесь окончания работы редактора.")
+      if (dirty) throw new Error("Сначала сохраните или закройте текущий черновик.")
+      if(section==="knowledgeSearch")return launch(false,value)
+      if(section==="knowledgeExample"){launch(true);return example(value)}
+      if(section==="knowledgeDraft"){
+        launch(true)
+        edit({...empty,title:"Черновик статьи",body:value})
+        setDirty(true)
+        return generate(value)
+      }
+    }
+  }))
 
   return <>
     <div className="kb-shortcuts">
@@ -159,7 +176,7 @@ export default function Knowledge({ request, newTrigger, trigger }) {
             placeholder="Опишите правила и шаги. Разделяйте темы пустой строкой."
             onChange={e => change({ body: e.target.value })}/>
         </label>
-        <button className="kb-create" type="button" disabled={busy} onClick={generate}><Sparkles size={16}/>Составить статью по тезисам</button>
+        <button className="kb-create" type="button" disabled={busy} onClick={()=>generate()}><Sparkles size={16}/>Составить статью по тезисам</button>
         <small className="kb-hint">По нажатию текст отправится модели Cloudflare. Не вводите личные данные.</small>
         {generated && <section className="kb-suggestion">
           <b>Вариант ИИ</b><p>{generated}</p>
@@ -192,7 +209,7 @@ export default function Knowledge({ request, newTrigger, trigger }) {
         <label>Тема примера<input maxLength={150} minLength={3} value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Оставьте пустым для новой темы"/></label>
         <div className="kb-line"><b>Статьи · {list.count}</b>
           <button className="primary" disabled={busy} onClick={() => edit(empty)}>+ Новая статья</button>
-          <button className="kb-create" type="button" disabled={busy} onClick={example}><Sparkles size={15}/>Сгенерировать пример</button>
+          <button className="kb-create" type="button" disabled={busy} onClick={()=>example()}><Sparkles size={15}/>Сгенерировать пример</button>
         </div>
         {busy ? <p>Загрузка…</p> : list.results.map(item =>
           <button key={item.id} className="kb-row" onClick={() => edit(item)}>

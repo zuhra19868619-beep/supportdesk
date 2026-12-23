@@ -52,7 +52,7 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
       const result=await post("/control/",{op:"ask",id:chat.id,value,ticket:currentTicket||null})
       setChat(result)
       pose("success")
-      if(result.effect?.type==="prepare_send"){
+      if(["prepare_send","prepare_change"].includes(result.effect?.type)){
         const plan=result.effect
         const target=plan.pick?null:plan.targets[0]
         prepare({...plan,target})
@@ -60,7 +60,12 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
       }
       if(result.effect?.type==="mascot_motion")wander(result.effect.mode==="roam")
       if(result.effect?.type==="prepare_prompt")onNavigate("aiSettings",{prompt:result.effect.text})
-      if(result.effect?.type==="open_section")onNavigate(result.effect.section)
+      if(result.effect?.type==="open_section"){
+        try{
+          const ok=await onNavigate(result.effect.section,{value:result.effect.value})
+          if(ok===false)report("Действие не выполнено. Подробности в открытом редакторе.")
+        }catch(err){warn(err.message)}
+      }
       if(result.effect?.type==="open_ticket")onOpen(result.effect.id)
       if(result.effect?.type==="auto_replies")onRefresh()
     }
@@ -73,8 +78,14 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
     sending.current=true
     lock(true);warn("")
     try{
-      await post("/chats/"+target.id+"/send/",{text})
-      prepare(null);report("Отправлено в "+target.label);onOpen(target.id);onRefresh();pose("success")
+      if(outbox.type==="prepare_change"){
+        await post("/desk/"+target.id+"/change/",{field:outbox.field,value:outbox.value})
+        report("Обращение обновлено: "+target.label)
+      }else{
+        await post("/chats/"+target.id+"/send/",{text})
+        report("Отправлено в "+target.label)
+      }
+      prepare(null);onOpen(target.id);onRefresh();pose("success")
     }catch(e){warn(e.message)}
     finally{sending.current=false;lock(false)}
   }
@@ -93,13 +104,17 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
         {i===chat.entries.length-1&&x.targets?.map(t=><button className="assistantTarget" key={t.id} onClick={()=>onOpen(t.id)}>{t.label}</button>)}
       </div>)}
       {pending&&<div className="assistantTurn"><p className="assistantMe">{pending}</p><p className="copilotReply copilotTyping" role="status">Обдумываю ответ <i/><i/><i/></p></div>}
-      {outbox&&<section className="copilotConfirm" aria-label="Предпросмотр отправки">
-        {outbox.target?<><b>Получатель: {outbox.target.label}</b><p>{outbox.text}</p>
-          <button type="button" disabled={busy} onClick={deliver}>Подтвердить и отправить</button></>:
+      {outbox&&<section className="copilotConfirm" aria-label={outbox.type==="prepare_change"?"Предпросмотр изменения":"Предпросмотр отправки"}>
+        {outbox.target?<><b>{outbox.type==="prepare_change"?"Обращение":"Получатель"}: {outbox.target.label}</b>
+          {outbox.label&&<b>Действие: {outbox.label}</b>}
+          {outbox.text&&<p>{outbox.text}</p>}
+          {outbox.type==="prepare_change"&&outbox.field!=="status"&&<p>{outbox.value}</p>}
+          <button type="button" disabled={busy} onClick={deliver}>{outbox.type==="prepare_change"?"Подтвердить изменение":"Подтвердить и отправить"}</button></>:
           <><b>Выберите чат</b>
             {outbox.targets.map(target=><button className="assistantTarget" key={target.id} type="button" onClick={()=>{prepare({...outbox,target});onOpen(target.id)}}>{target.label}</button>)}
-            <p>{outbox.text}</p></>}
-        <button className="copilotCancel" type="button" disabled={busy} onClick={()=>{prepare(null);report("Отправка отменена.")}}>Отмена</button>
+            {outbox.label&&<p>{outbox.label}</p>}
+            {outbox.text&&<p>{outbox.text}</p>}</>}
+        <button className="copilotCancel" type="button" disabled={busy} onClick={()=>{prepare(null);report("Действие отменено.")}}>Отмена</button>
       </section>}
       {outcome&&<p className="copilotNotice" role="status">{outcome}</p>}
       {error&&<p role="alert">{error}</p>}

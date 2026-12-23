@@ -183,6 +183,8 @@ class DeskViewSet(viewsets.GenericViewSet):
                 draft=dict(question=q[:600],draft=draft,articles=[p["text"][:900] for p in passages])
             return Response({"text":compose(mode,draft)})
         kind = serializers.ChoiceField(choices=['article','template','rewrite','sample','example']).run_validation(request.data.get('kind'))
+        if kind in ("article","example") and not chief(request.user):
+            raise PermissionDenied()
         text = serializers.CharField(min_length=3, max_length=6000).run_validation(request.data.get('text'))
         return Response({'text':compose(kind, text)})
 

@@ -446,7 +446,7 @@ class Roles(APITestCase):
         chat=ask("А вчера?",chat["id"])
         self.assertIn("0 уникальных",chat["entries"][-1]["answer"])
         chat=ask("Закрой обращение",chat["id"])
-        self.assertIn("не меняю",chat["entries"][-1]["answer"])
+        self.assertIn("Сначала откройте доступное обращение",chat["entries"][-1]["answer"])
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.status,"new")
         self.assertEqual(self.client.get("/api/control/?view=assistant").data["id"],chat["id"])
@@ -569,3 +569,38 @@ class Roles(APITestCase):
         self.assertIsNone(ask("Открой карточку клиента",self.ticket.pk)["effect"])
         self.assertIsNone(ask("Напиши короткий промпт")["effect"])
         self.assertEqual(self.client.post("/api/team/settings/",{"prompt":"Новый"},format="json").status_code,403)
+
+    def test_copilot_knowledge_and_ticket_workflows(self):
+        from unittest.mock import patch
+        from .models import Article, DeskCase, Operator
+        self.client.force_authenticate(self.head)
+        def ask(text,ticket=None):
+            response=self.client.post("/api/control/",dict(op="ask",value=text,ticket=ticket),format="json")
+            self.assertEqual(response.status_code,200,response.data)
+            return response.data["effect"]
+        with patch("tickets.writing.compose") as ai:
+            for question in ("Открой базу знаний сгенерирует пример","Открой базу знаний и сгенерируй пример","Сгенерируй пример"):
+                self.assertEqual(ask(question),dict(type="open_section",section="knowledgeExample",value=""))
+            self.assertEqual(ask("Сгенерируй пример статьи по теме доставки"),dict(type="open_section",section="knowledgeExample",value="доставки"))
+            self.assertEqual(ask("Найди статью про доставку"),dict(type="open_section",section="knowledgeSearch",value="доставку"))
+            self.assertEqual(ask("Составь статью по тезисам: Срок указан в личном кабинете."),dict(type="open_section",section="knowledgeDraft",value="Срок указан в личном кабинете."))
+            ai.assert_not_called()
+        self.assertFalse(Article.objects.exists())
+        plan=ask(f"Открой чат #{self.ticket.pk} и добавь заметку: Проверить заказ.")
+        self.assertEqual(plan["type"],"prepare_change")
+        self.assertEqual(plan["field"],"note")
+        self.assertEqual(plan["value"],"Проверить заказ.")
+        self.assertEqual(plan["targets"][0]["id"],self.ticket.pk)
+        self.assertFalse(self.ticket.team_entries.exists())
+        self.assertEqual(ask("Создай задачу: Уточнить срок",self.ticket.pk)["field"],"task")
+        self.assertEqual(ask("Поставь тег: Доставка",self.ticket.pk)["field"],"tag")
+        self.assertEqual(ask("Отметь обращение решённым",self.ticket.pk)["value"],"resolved")
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status,"new")
+        self.assertFalse(self.ticket.team_entries.exists())
+        DeskCase.objects.update_or_create(ticket=self.ticket,defaults={"assignee":self.head})
+        Operator.objects.filter(user=self.op).update(analytics=True)
+        self.client.force_authenticate(User.objects.get(pk=self.op.pk))
+        self.assertIsNone(ask("Открой базу знаний сгенерирует пример"))
+        self.assertIsNone(ask("Закрой обращение",self.ticket.pk))
+        self.assertEqual(self.client.post("/api/desk/write/",dict(kind="example",text="Доставка"),format="json").status_code,403)

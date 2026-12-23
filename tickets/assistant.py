@@ -147,10 +147,60 @@ def prompt_draft(text):
     return None
 
 
+KNOWLEDGE_OPEN = r"(?:(?:открой|покажи|перейди(?:\s+в)?)\s+(?:базу|база)\s+знаний\s*[,;.]\s*|(?:открой|покажи|перейди(?:\s+в)?)\s+базу\s+знаний\s+(?:и\s+)?)?"
+KB_EXAMPLE = re.compile(KNOWLEDGE_OPEN+r"(?:сгенерируй(?:те)?|сгенерирует|сгенерировать|сделай|создай|подготовь|напиши)\s+(?:учебный\s+)?пример(?:\s+статьи)?(?:\s*(?::|\s+(?:на тему|по теме|про|об?))\s*(.{3,150}))?[.!? ]*",re.I)
+KB_DRAFT = re.compile(KNOWLEDGE_OPEN+r"(?:составь|напиши|сгенерируй|подготовь)\s+статью\s+по\s+(?:тезисам|фактам)\s*:\s*(.{3,290})",re.I)
+KB_FIND = re.compile(KNOWLEDGE_OPEN+r"(?:найди|поищи)\s+(?:в базе знаний\s+)?(?:статью|статьи)(?:\s+(?:про|об?|на тему))?[\s:]+(.{2,150})",re.I)
+TICKET_EXTRAS = (
+    ("note","Внутренняя заметка", re.compile(r"(?:добавь|напиши|оставь)\s+(?:внутреннюю\s+)?заметку\s*:\s*(.+)",re.I)),
+    ("task","Новая задача", re.compile(r"(?:добавь|создай|поставь)\s+задачу\s*:\s*(.+)",re.I)),
+    ("tag","Добавить тег", re.compile(r"(?:добавь|поставь)\s+тег\s*:\s*(.{1,35})",re.I)),
+)
+RESOLVE = re.compile(r"(?:отметь(?:\s+(?:чат|обращение))?\s+реш[её]нным|закрой\s+(?:чат|обращение))",re.I)
+REOPEN = re.compile(r"(?:переоткрой|возобнови|снова\s+открой)\s+(?:чат|обращение)",re.I)
+OPEN_AND = re.compile(r"(.+?)(?:\s*[,;]\s*|\s+и\s+|\s+)((?:добавь|напиши|оставь|создай|поставь|отметь|закрой|переоткрой|возобнови)\s+.+)",re.I)
+
+
+def knowledge_action(text):
+    if match:=KB_EXAMPLE.fullmatch(text):
+        return dict(section="knowledgeExample",value=send_text(match[1] or ""))
+    if match:=KB_DRAFT.fullmatch(text):
+        return dict(section="knowledgeDraft",value=send_text(match[1]))
+    if match:=KB_FIND.fullmatch(text):
+        return dict(section="knowledgeSearch",value=send_text(match[1]))
+    return None
+
+
+def ticket_operation(text):
+    plain=text.rstrip(" .?!")
+    if RESOLVE.fullmatch(plain):
+        status="closed" if plain.lower().startswith("закрой") else "resolved"
+        return dict(field="status",value=status,label="Закрыть обращение" if status=="closed" else "Отметить решённым")
+    if REOPEN.fullmatch(plain):
+        return dict(field="status",value="in_progress",label="Вернуть в работу")
+    for field,label,pattern in TICKET_EXTRAS:
+        if match:=pattern.fullmatch(text):
+            value=send_text(match[1])
+            if value:
+                return dict(field=field,label=label,value=value)
+    return None
+
+
+def prepare_change(rows,operation):
+    if not rows:
+        return dict(answer="Сначала откройте доступное обращение или укажите его номер.")
+    targets=[target_for(t) for t in rows[:5]]
+    return dict(
+        answer="Проверьте действие перед применением. Пока обращение не изменено." if len(rows)==1 else "Нашёл несколько обращений. Выберите то, к которому применить действие.",
+        effect=dict(type="prepare_change",targets=targets,pick=len(rows)>1,**operation),
+    )
+
+
 def quick_request(question):
     text=command_text(question)
     plain=text.rstrip(".?!").strip()
     return (WANDER.fullmatch(plain) or COME_BACK.fullmatch(plain) or HELP.fullmatch(plain)
+            or knowledge_action(text) is not None or ticket_operation(text) is not None
             or prompt_draft(text) is not None or HELLO.fullmatch(text) or THANKS.fullmatch(text) or FOLLOWUP.fullmatch(text)
             or TOGGLE.fullmatch(text) or NAV.fullmatch(text) or SECTION.fullmatch(text) or SEND.fullmatch(text) or re.fullmatch(r"(?:(?:ну|а)\s+)?как дела[?! .]*",text,re.I))
 
@@ -167,8 +217,17 @@ def chat_command(user, question, current_ticket=None):
     if HELP.fullmatch(plain):
         examples="«Открой мой профиль», «Открой карточку клиента», «Открой задачи», «Побегай по экрану»."
         if chief(user):
-            examples+=" «Открой новую статью», «Открой настройки ИИ и напиши короткий промпт», «Открой мониторинг»."
+            examples+=" «Открой базу знаний и сгенерируй пример», «Найди статью про доставку», «Открой настройки ИИ и напиши короткий промпт»."
         return dict(answer="Могу открывать доступные разделы, искать диалоги, отвечать по данным и готовить действия для подтверждения. Например: "+examples)
+    if action:=knowledge_action(text):
+        if not chief(user):
+            return dict(answer="У вашей роли нет доступа к редактированию базы знаний.")
+        messages={
+            "knowledgeExample":"Открываю базу знаний и готовлю учебный пример. Он не будет опубликован автоматически.",
+            "knowledgeDraft":"Передаю тезисы редактору базы знаний. Результат можно проверить до сохранения.",
+            "knowledgeSearch":"Открываю поиск по базе знаний.",
+        }
+        return dict(answer=messages[action["section"]],effect=dict(type="open_section",**action))
     if (draft:=prompt_draft(text)) is not None:
         if not chief(user):
             return dict(answer="Менять инструкцию ИИ может только главный менеджер.")
@@ -193,6 +252,11 @@ def chat_command(user, question, current_ticket=None):
         return dict(answer=("Автоответы включены для новых чатов. Уже переданные менеджерам не изменились."
                             if enabled else "Автоответы отключены. Я по-прежнему доступен в этом окне."),
                     effect=dict(type="auto_replies",enabled=enabled))
+    if (request:=OPEN_AND.fullmatch(text)) and (nav:=NAV.fullmatch(request[1])):
+        if operation:=ticket_operation(request[2]):
+            return prepare_change(find_tickets(user," ".join(nav[1].split())),operation)
+    if operation:=ticket_operation(text):
+        return prepare_change(find_tickets(user,str(current_ticket)) if current_ticket else [],operation)
     if (combined:=COMPOUND.fullmatch(text)) and (nav:=NAV.fullmatch(combined[1])):
         body=SEND.fullmatch(combined[2]+combined[3])
         if body:
@@ -216,6 +280,8 @@ def chat_command(user, question, current_ticket=None):
                 return dict(answer="Сначала откройте доступное обращение по имени клиента или номеру.")
             return dict(answer="Открываю: "+SECTION_NAMES[place][0]+".",effect=dict(type="open_section",section=place))
     if not (match:=NAV.fullmatch(plain)):
+        if SECTION.fullmatch(plain):
+            return dict(answer="Не распознал раздел или действие. Напишите «Что умеешь?», чтобы увидеть команды для вашей роли.")
         return None
     name=" ".join(match[1].split())
     rows=find_tickets(user,name)

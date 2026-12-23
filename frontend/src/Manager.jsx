@@ -92,7 +92,7 @@ export default function Manager({me}){
   const [past,prepend]=useState({})
   const [notice,tell]=useState('')
   const [now,tick]=useState(hour)
-  const library=useRef(null),newArticle=useRef(null)
+  const library=useRef(null),newArticle=useRef(null),kbTools=useRef(null)
   const [assistantPrompt,stagePrompt]=useState(null)
   const [writing,working]=useState('')
   const feed=useRef(null),input=useRef(null),file=useRef(null),find=useRef(null),stick=useRef(true)
@@ -300,7 +300,7 @@ export default function Manager({me}){
   const agents=team.map(u=><option key={u.id} value={u.id}>{agent(u)}</option>)
   const cats=categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)
   const nav=[['all',MessageSquare,'Обращения',stats?.counts.new],['mine',Inbox,'Мои обращения',list?.mine],['team',Users,'Команда'],['categories',Layers,'Категории'],['templates',Copy,'Шаблоны ответов'],['stats',ChartColumn,'Аналитика'],['tasks',ListChecks,'Задачи',tasks.length]]
-  function assistantNavigate(section,{prompt}={}){
+  function assistantNavigate(section,{prompt,value}={}){
     if (section==="all" || section==="mine"){
       narrow({mine:Number(section==="mine")},true)
     }else if (section==="search"){
@@ -309,6 +309,10 @@ export default function Manager({me}){
       if(chat){modal();screen("info");requestAnimationFrame(()=>document.querySelector(".mx-info")?.focus({preventScroll:true}))}
     }else if (section==="chatActions" && chat){
       modal("more")
+    }else if (["knowledgeExample","knowledgeDraft","knowledgeSearch"].includes(section)){
+      if(!lead)return false
+      modal()
+      return kbTools.current?.run(section,value)
     }else if (section==="knowledge" || section==="newArticle"){
       if(!lead)return
       modal();(section==="knowledge"?library:newArticle).current?.click()
@@ -338,7 +342,7 @@ export default function Manager({me}){
         <div className="mx-hello"><strong>{now<6?'Доброй ночи':now<12?'Доброе утро':now<18?'Добрый день':'Добрый вечер'}, {me.username} 👋</strong>
         {lead?<small>Новых обращений: {stats?.counts.new??'…'} · В работе: {stats?.counts.in_progress??'…'}</small>:<small>Свободные и мои обращения</small>}</div>
         {lead&&<button className="add-agent" onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}
-        {lead&&<Knowledge request={api} trigger={library} newTrigger={newArticle}/>}
+        {lead&&<Knowledge request={api} trigger={library} newTrigger={newArticle} copilot={kbTools}/>}
         <Button icon={Search} label="Поиск по обращениям" onClick={focusSearch}/>
         <button className="mx-icon" aria-label="Уведомления" title="Непрочитанные" onClick={()=>narrow({unread:filter.unread?0:1},true)}><Bell/>{!!list?.unread&&<em>{list.unread}</em>}</button>
         <button className="mx-person" onClick={()=>modal('profile')}><Avatar name={me.username}/><span>{me.username}<small>{lead?'Главный менеджер':'Менеджер'}</small></span><ChevronDown/></button>
