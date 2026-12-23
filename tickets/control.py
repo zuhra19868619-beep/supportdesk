@@ -148,7 +148,9 @@ class Control(APIView):
             if request.data.get("id") is not None:
                 pk=serializers.IntegerField(min_value=1).run_validation(request.data["id"])
                 get_object_or_404(ReportThread,owner=request.user,pk=pk)
-            intent=interpret(question)
+            from .assistant import quick_request
+            if not quick_request(question):
+                intent=interpret(question)
             self.check_permissions(request)
         return self.update_control(request,intent)
 
@@ -172,17 +174,28 @@ class Control(APIView):
                 if row is None:
                     row=ReportThread(owner=request.user,name=q[:80])
                 import re
+                from .assistant import chat_command, FOLLOWUP, PERIOD
+                reply=chat_command(request.user,q)
+                if reply is not None:
+                    effect=reply.pop("effect",None)
+                    row.entries=(row.entries+[dict(question=q,**reply)])[-100:]
+                    row.save()
+                    return Response(dict(id=row.pk,entries=row.entries,effect=effect))
                 query=q
                 text=intent or q.lower()
-                if row.entries and re.fullmatch(r"(?:а )?(сегодня|вчера|за неделю|за месяц)[?. ]*",q.lower()):
-                    old=row.entries[-1].get("context") or row.entries[-1]["question"]
-                    query=re.sub(r"\b(?:сегодня|вчера|(?:за )?(?:(?:прошлую|текущую) )?неделю|(?:за )?(?:(?:прошлый|текущий) )?месяц)\b","",old,flags=re.I).strip(" ?.")[:260]+" "+q.lower().removeprefix("а ")
+                if FOLLOWUP.fullmatch(q):
+                    old=next((x.get("context") for x in reversed(row.entries) if x.get("stats") and x.get("context")),None)
+                    period=re.search(PERIOD,q,re.I).group(0).lower()
+                    base=re.sub(PERIOD,"",old,flags=re.I).strip(" ?.") if old else "сколько обращений"
+                    query=(base or "сколько обращений")[:260]+" "+period
                     text=query.lower()
                 data=report(days,query)
                 if not ChiefOnly().has_permission(request,self):
                     data["links"]=[]
                 answer=explain(text,data)
-                if answer is not None:
+                if any(word in query.lower() for word in ("завтра","послезавтра")):
+                    answer="Будущих данных ещё нет. Я могу показать реальные показатели за сегодня, вчера или другой прошедший период."
+                elif answer is not None:
                     pass
                 elif "почему" in text:
                     answer="Недостаточно данных для вывода."
@@ -194,7 +207,7 @@ class Control(APIView):
                     answer="Обращений за предыдущий период: "+str(data["previous"])+". Изменение: "+(str(data["change"])+"%" if data["change"] is not None else "нет базы сравнения")
                 elif ("решил" in text or "решено" in text) and ("ии" in text or "интеллект" in text):
                     answer="Недостаточно данных для подтверждения решения именно ИИ."
-                elif any(w in text for w in ("сколько обращений","сколько сегодня","сколько вчера")) or "отчёт" in text or "отчет" in text:
+                elif ("сколько" in text and ("обращен" in text or re.search(PERIOD,text,re.I))) or "отчёт" in text or "отчет" in text:
                     answer="Поступило: "+str(data["total"])+". Решено за период: "+str(data["solved"])
                 else:
                     answer="Недостаточно данных. Поддерживаются количество, оценки, категории и сравнение."

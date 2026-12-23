@@ -435,3 +435,32 @@ class Roles(APITestCase):
         self.ticket.refresh_from_db()
         self.assertEqual(self.ticket.status,"new")
         self.assertEqual(self.client.get("/api/control/?view=assistant").data["id"],chat["id"])
+
+    def test_assistant_commands_and_periods(self):
+        from .models import Operator, DeskCase, DeskEvent
+        from .team import policy
+        self.client.force_authenticate(self.head)
+        self.user.first_name="Фарух"
+        self.user.save(update_fields=["first_name"])
+        DeskCase.objects.update_or_create(ticket=self.ticket,defaults={"assignee":self.head})
+        url="/api/control/"
+        def ask(text,id=None):
+            result=self.client.post(url,dict(op="ask",value=text,id=id),format="json")
+            self.assertEqual(result.status_code,200)
+            return result.data
+        row=ask("Сколько сегодня обращений")
+        self.assertIn("Поступило: 1",row["entries"][-1]["answer"])
+        self.assertIn("Привет!",ask("пРИвет",row["id"])["entries"][-1]["answer"])
+        self.assertIn("Поступило: 0",ask("а вчера",row["id"])["entries"][-1]["answer"])
+        self.assertIn("Поступило: 1",ask("А сколько за все время",row["id"])["entries"][-1]["answer"])
+        self.assertIn("Будущих данных",ask("А завтра?",row["id"])["entries"][-1]["answer"])
+        self.assertEqual(ask("Перекинь меня в чат с Фарухом")["effect"],dict(type="open_ticket",id=self.ticket.pk))
+        self.assertFalse(ask("выключи агента")["effect"]["enabled"])
+        self.assertFalse(policy().enabled)
+        self.assertTrue(ask("включи агента")["effect"]["enabled"])
+        self.assertTrue(DeskEvent.objects.filter(kind="ai_auto_replies",detail="enabled",actor=self.head).exists())
+        Operator.objects.filter(user=self.op).update(analytics=True)
+        self.client.force_authenticate(User.objects.get(pk=self.op.pk))
+        self.assertIsNone(ask(f"Открой чат #{self.ticket.pk}")["effect"])
+        self.assertIn("только главный",ask("Выключи автоответы")["entries"][-1]["answer"])
+        self.assertTrue(policy().enabled)

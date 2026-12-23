@@ -51,6 +51,13 @@ def require_owner(user,ticket):
         raise PermissionDenied('Сначала возьмите обращение в работу.')
 
 
+def set_auto_replies(config, enabled):
+    config.enabled=enabled
+    config.save(update_fields=["enabled"])
+    if not enabled:
+        Ticket.objects.filter(ai_enabled=True).update(ai_enabled=False)
+
+
 class TeamSettings(APIView):
     permission_classes=[ChiefOnly]
 
@@ -62,10 +69,8 @@ class TeamSettings(APIView):
             config.save(update_fields=['prompt'])
             return Response({'prompt':config.prompt})
         if 'enabled' in request.data:
-            config.enabled=serializers.BooleanField().run_validation(request.data['enabled'])
-            config.save(update_fields=['enabled'])
-            if not config.enabled:
-                Ticket.objects.filter(ai_enabled=True).update(ai_enabled=False)
+            enabled=serializers.BooleanField().run_validation(request.data['enabled'])
+            set_auto_replies(config,enabled)
             return Response({'enabled':config.enabled})
         email=serializers.EmailField(max_length=150).run_validation(request.data.get('email')).lower()
         password=serializers.CharField(min_length=10,max_length=128,trim_whitespace=False).run_validation(request.data.get('password'))

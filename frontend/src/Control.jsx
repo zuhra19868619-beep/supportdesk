@@ -158,7 +158,7 @@ export default function Control({view,jump,customer}){
       }}><option value="">История</option>{data.threads.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select>
       {chat&&<div><button onClick={()=>{const name=prompt("Новое название");if(name)act("rename",name,chat.id)}}>Переименовать</button>
       <button onClick={()=>{if(confirm("Удалить личный диалог?"))act("remove",null,chat.id)}}>Удалить</button></div>}
-      {chat?.entries.map((x,i)=><section className="analystTurn" key={i}><b>{x.question}</b><p>{x.answer}</p><small>{new Date(x.stats.start).toLocaleString()} — {new Date(x.stats.end).toLocaleString()} · {x.stats.total} обращений</small>{x.stats.hours&&<Report data={x.stats} jump={jump}/>}</section>)}
+      {chat?.entries.map((x,i)=><section className="analystTurn" key={i}><b>{x.question}</b><p>{x.answer}</p>{x.stats&&<small>{new Date(x.stats.start).toLocaleString()} — {new Date(x.stats.end).toLocaleString()} · {x.stats.total} обращений</small>}{x.stats?.hours&&<Report data={x.stats} jump={jump}/>}</section>)}
       <div>{["Сколько обращений сегодня?","Сколько обращений решил каждый менеджер сегодня?","Отчёт","Сравнить","Частые категории","Оценки","Кто быстрее?","В какое время пик?"].map(q=><button key={q} disabled={busy} onClick={()=>act("ask",q,chat?.id)}>{q}</button>)}</div>
       <form onSubmit={e=>{e.preventDefault();act("ask",e.target.question.value,chat?.id);e.target.reset()}}>
         <input required maxLength={300} name="question" aria-label="Вопрос помощнику" placeholder="Например, сколько сегодня решили?" /><button disabled={busy}>{busy?"Считаю…":"Спросить"}</button>

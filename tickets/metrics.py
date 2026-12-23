@@ -11,6 +11,12 @@ ZONE=ZoneInfo("Asia/Samarkand")
 def bounds(days,question):
     end=timezone.now().astimezone(ZONE)
     today=end.replace(hour=0,minute=0,second=0,microsecond=0)
+    if "все время" in question or "всё время" in question:
+        from datetime import datetime
+        start=datetime(1970,1,1,tzinfo=ZONE)
+        return start,end,start,start
+    if "позавчера" in question:
+        return today-timedelta(days=2),today-timedelta(days=1),today-timedelta(days=3),today-timedelta(days=2)
     if "сегодня" in question:
         return today,end,today-timedelta(days=1),end-timedelta(days=1)
     if "вчера" in question:
@@ -163,7 +169,7 @@ def interpret(question):
         return "readonly"
     if read_route(text):
         return text
-    if any(w in text for w in ("почему","повтор","быстр","медлен","скорост","пик","час","какое время","оцен","качеств","категор","сравн","сколько обращений","отчёт","отчет","решил","решен","решён","закрыл","закрыт","обработал","сколько сегодня","сколько вчера")):
+    if ("сколько" in text and "обращен" in text) or "время" in text or "завтра" in text or any(w in text for w in ("почему","повтор","быстр","медлен","скорост","пик","час","какое время","оцен","качеств","категор","сравн","сколько обращений","отчёт","отчет","решил","решен","решён","закрыл","закрыт","обработал","сколько сегодня","сколько вчера")):
         return text
     if re.search(r"@|https?:|[0-9]{5}|парол|токен|секрет",text):
         return "unknown"
