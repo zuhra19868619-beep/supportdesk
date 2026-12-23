@@ -1,5 +1,5 @@
 .mx{--edge:#879af33d;--soft:#b7c3ec;--fill:#10183d70;--lilac:#d1c4ff;display:grid;grid-template-columns:clamp(195px,16.8vw,262px) minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden;background:radial-gradient(ellipse at 35% -4%,#6943cf88,transparent 45%),radial-gradient(ellipse at 100% 108%,#5938db72,transparent 46%),radial-gradient(ellipse at 27% 110%,#1854ad66,transparent 52%),#0b1034;color:#f7f8ff;font:clamp(12px,1vw,15px)/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color-scheme:dark}
-.mx svg:not(.mx-trend){width:1.4em;height:1.4em;stroke-width:1.7}
+.mx svg:not(.mx-trend,.copilotShell){width:1.4em;height:1.4em;stroke-width:1.7}
 .mx button:not(:disabled):hover{filter:brightness(1.24);color:white;background-color:#969cff29}
 .mx button:disabled{opacity:.56}
 .mx button{font-weight:500;gap:.6em}
@@ -441,7 +441,7 @@
 @media(max-height:570px){.assistantDock .mascotTouch{bottom:19px}}
 
 .assistantDock .assistantChat{isolation:isolate;border:0;border-radius:0;box-shadow:none;background:none;padding:13px 9px 10px}
-.copilotShell{position:absolute;inset:0;display:block;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;
+.assistantDock .assistantChat > .copilotShell{position:absolute;inset:0;display:block;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;
   filter:drop-shadow(0 4px 10px #8e53df46) drop-shadow(0 15px 23px #060518ce)}
 .assistantDock .assistantChat header{padding:13px 12px 9px}
 .assistantDock .assistantChat form{margin:0 12px 13px}

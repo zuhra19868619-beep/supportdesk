@@ -3,7 +3,7 @@ import {useId} from "react"
 const outline="M5 61 C7 22 24 4 64 4 C111 3 142 19 188 19 C234 19 262 5 312 4 C349 3 369 23 371 62 C376 122 367 172 369 223 C371 276 376 353 369 401 C364 440 347 460 305 461 C264 462 226 449 188 449 C147 449 106 463 65 461 C23 460 10 440 6 401 C1 351 8 277 7 224 C5 174 1 119 5 61 Z"
 
 export default function CopilotShell(){
-  const uid=useId()
+  const uid="copilot-"+useId().replace(/[^a-zA-Z0-9_-]/g,"")
   const bg=uid+"bg",rim=uid+"rim",glow=uid+"halo"
   return <svg className="copilotShell" viewBox="0 0 376 466" preserveAspectRatio="none" aria-hidden="true">
     <defs>
@@ -17,7 +17,7 @@ export default function CopilotShell(){
         <stop stopColor="#e8c9ff"/><stop offset=".48" stopColor="#7865b6"/><stop offset="1" stopColor="#c481ff"/>
       </linearGradient>
     </defs>
-    <path d={outline} fill={"url(#"+bg+")"}/>
+    <path d={outline} fill={"url(#"+bg+") #1b2140"}/>
     <path d={outline} fill={"url(#"+glow+")"} stroke={"url(#"+rim+")"} strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
   </svg>
 }

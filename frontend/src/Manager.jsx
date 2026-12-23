@@ -143,7 +143,7 @@ export default function Manager({me}){
   const agent=u=>u.id===me.id?'Вы':u.name
   const title=filter.mine?'Мои обращения':filter.unread?'Непрочитанные':'Обращения'
   const [assistant,setAssistant]=useState(false)
-  const {dock,grip}=useCopilotPosition()
+  const {dock,grip}=useCopilotPosition(assistant)
   function modal(key=''){choose(null);open(key);drawer(false);showEmoji(false);stagePrompt(null)}
   function reload(){refresh(v=>v+1)}
   function info(text){tell(text);setTimeout(()=>tell(''),2500)}
@@ -451,10 +451,13 @@ export default function Manager({me}){
         </div>
       </div>
     </main>
-      {(lead||me.analytics)&&<div ref={dock} className={"assistantDock"+(panel?" assistantBehindPanel":"")}>
-        {assistant?<AssistantChat back={()=>setAssistant(false)} onOpen={select} onRefresh={reload} onNavigate={assistantNavigate} currentTicket={id} grip={grip}/>:
-          <button className="assistantLaunch" aria-label="Открыть ИИ-помощника" onClick={()=>setAssistant(true)}><Sparkles size={17}/> Помощник</button>}
-      </div>}
+      {(lead||me.analytics)&&(assistant?
+        <div key="assistant-window" ref={dock} className={"assistantDock"+(panel?" assistantBehindPanel":"")}>
+          <AssistantChat back={()=>setAssistant(false)} onOpen={select} onRefresh={reload} onNavigate={assistantNavigate} currentTicket={id} grip={grip}/>
+        </div>:
+        <div key="assistant-launcher" className={"assistantDock"+(panel?" assistantBehindPanel":"")}>
+          <button className="assistantLaunch" aria-label="Открыть ИИ-помощника" onClick={()=>setAssistant(true)}><Sparkles size={17}/> Помощник</button>
+        </div>)}
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>

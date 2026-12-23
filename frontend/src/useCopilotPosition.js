@@ -1,9 +1,9 @@
-import {useEffect,useRef} from "react"
+import {useLayoutEffect,useRef} from "react"
 
 const key="supportdesk-copilot-position"
 const clamp=(v,min,max)=>Math.min(Math.max(v,min),Math.max(min,max))
 
-export default function useCopilotPosition(){
+export default function useCopilotPosition(open){
   const dock=useRef(null), gesture=useRef(null), position=useRef(null)
   function place(x,y,save=false){
     const node=dock.current
@@ -16,7 +16,8 @@ export default function useCopilotPosition(){
     position.current=next
     if(save)try{localStorage.setItem(key,JSON.stringify(next))}catch{/* optional preference */}
   }
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    if(!open||!dock.current)return
     try{
       const saved=JSON.parse(localStorage.getItem(key)||"null")
       if(saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y))place(saved.x,saved.y)
@@ -25,8 +26,8 @@ export default function useCopilotPosition(){
     window.addEventListener("resize",resize)
     const observer=new ResizeObserver(resize)
     if(dock.current)observer.observe(dock.current)
-    return ()=>{window.removeEventListener("resize",resize);observer.disconnect()}
-  },[])
+    return ()=>{window.removeEventListener("resize",resize);observer.disconnect();gesture.current=null;position.current=null}
+  },[open])
   function onPointerDown(e){
     if(e.button!==0||e.target.closest("button"))return
     const {left,top}=dock.current.getBoundingClientRect()
