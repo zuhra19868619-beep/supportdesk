@@ -1,4 +1,5 @@
 import AssistantChat from "./AssistantChat"
+import useCopilotPosition from "./useCopilotPosition"
 import DraftTools from "./DraftTools"; import Recorder from "./Recorder"
 import {useCallback, useEffect, useRef, useState} from 'react'
 import {
@@ -141,6 +142,7 @@ export default function Manager({me}){
   const agent=u=>u.id===me.id?'Вы':u.name
   const title=filter.mine?'Мои обращения':filter.unread?'Непрочитанные':'Обращения'
   const [assistant,setAssistant]=useState(false)
+  const {dock,grip}=useCopilotPosition()
   function modal(key=''){choose(null);open(key);drawer(false);showEmoji(false)}
   function reload(){refresh(v=>v+1)}
   function info(text){tell(text);setTimeout(()=>tell(''),2500)}
@@ -306,7 +308,6 @@ export default function Manager({me}){
     }else if (["templates","tasks"].includes(section)||lead&&(["team","categories","stats","aiSettings"].includes(section)||Object.hasOwn(pages,section))){
       modal(section)
     }else return
-    setAssistant(false)
   }
   function focusSearch(){screen('list');drawer(false);setTimeout(()=>find.current?.focus(),50)}
 
@@ -441,11 +442,11 @@ export default function Manager({me}){
           </section>}
         </div>
       </div>
-      {(lead||me.analytics)&&!panel&&<div className="assistantDock">
-        {assistant?<AssistantChat back={()=>setAssistant(false)} onOpen={key=>{select(key);setAssistant(false)}} onRefresh={reload} onNavigate={assistantNavigate}/>:
+    </main>
+      {(lead||me.analytics)&&<div ref={dock} className={"assistantDock"+(panel?" assistantBehindPanel":"")}>
+        {assistant?<AssistantChat back={()=>setAssistant(false)} onOpen={select} onRefresh={reload} onNavigate={assistantNavigate} currentTicket={id} grip={grip}/>:
           <button className="assistantLaunch" aria-label="Открыть ИИ-помощника" onClick={()=>setAssistant(true)}><Sparkles size={17}/> Помощник</button>}
       </div>}
-    </main>
     {panel&&<div className="mx-mask" onClick={e=>{if(e.target===e.currentTarget)modal()}}>
       <section className="mx-box mx-dialog" role="dialog" aria-label={sections[panel]}>
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>

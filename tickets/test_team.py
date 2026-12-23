@@ -500,3 +500,39 @@ class Roles(APITestCase):
         for command in ("Открой базу знаний","Открой чат с Сергей"):
             row=self.client.post("/api/control/",dict(op="ask",value=command)).data
             self.assertIsNone(row["effect"])
+
+    def test_copilot_flexible_names_open_and_prepare_send(self):
+        from .models import DeskCase, Operator
+        from users.models import User
+        self.user.first_name="Sergey"
+        self.user.save(update_fields=["first_name"])
+        self.client.force_authenticate(self.head)
+        def ask(text,ticket=None):
+            r=self.client.post("/api/control/",dict(op="ask",value=text,ticket=ticket),format="json")
+            self.assertEqual(r.status_code,200,r.data)
+            return r.data
+        for text in ("Откройчат сергей","открой чат с Сергея","Открой чат с Сергеем"):
+            self.assertEqual(ask(text)["effect"],dict(type="open_ticket",id=self.ticket.pk))
+        self.assertIn("Отлично",ask("Как дела?")["entries"][-1]["answer"])
+        prefix="Открой чат с Сергеем"
+        self.assertEqual(ask(prefix+", напиши ему и отправь")["effect"]["type"],"open_ticket")
+        combined=ask(prefix+", напиши ему «Проверю заказ!» и отправь")["effect"]
+        self.assertEqual(combined["type"],"prepare_send")
+        self.assertEqual(combined["text"],"Проверю заказ!")
+        self.assertEqual(combined["targets"][0]["id"],self.ticket.pk)
+        self.assertFalse(combined["pick"])
+        direct=ask("Напиши Сергею: Готово!",ticket=None)["effect"]
+        self.assertEqual(direct["text"],"Готово!")
+        self.assertEqual(ask("Напиши ему: Добрый день!",ticket=self.ticket.pk)["effect"]["text"],"Добрый день!")
+        self.assertFalse(self.ticket.comments.exists())
+        duplicate=User.objects.create_user(username="sergey2",first_name="Sergey")
+        other=Ticket.objects.create(author=duplicate,category=self.ticket.category,title="Other order")
+        effect=ask(prefix+", напиши ему «Проверю».")["effect"]
+        self.assertTrue(effect["pick"])
+        self.assertEqual({t["id"] for t in effect["targets"]},{self.ticket.pk,other.pk})
+        DeskCase.objects.update_or_create(ticket=self.ticket,defaults={"assignee":self.head})
+        Operator.objects.filter(user=self.op).update(analytics=True)
+        self.client.force_authenticate(User.objects.get(pk=self.op.pk))
+        self.assertIsNone(ask("Напиши ему: Не пройдёт",ticket=self.ticket.pk)["effect"])
+        self.assertEqual(self.client.post(f"/api/chats/{self.ticket.pk}/send/",{"text":"Нельзя"}).status_code,403)
+        self.assertFalse(self.ticket.comments.exists())

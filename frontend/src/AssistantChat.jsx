@@ -10,9 +10,10 @@ function greet(message){
   window.speechSynthesis.speak(voice)
 }
 
-export default function AssistantChat({back,onOpen,onRefresh,onNavigate}){
+export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentTicket,grip}){
   const [chat,setChat]=useState(null),[draft,type]=useState(""),[busy,lock]=useState(false),[error,warn]=useState("")
-  const [pending,setPending]=useState("")
+  const [pending,setPending]=useState(""),[outbox,prepare]=useState(null),[outcome,report]=useState("")
+  const sending=useRef(false)
   const [mood,pose]=useState("hello"),[sound,enableSound]=useState(()=>localStorage.getItem("supportdesk-copilot-sound")==="on")
   const feed=useRef(null), timeout=useRef(null)
   const soundRef=useRef(sound)
@@ -39,16 +40,22 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate}){
     api("/control/?view=assistant").then(data=>{if(active)setChat(data)}).catch(e=>{if(active)warn(e.message)})
     return ()=>{active=false}
   },[])
-  useEffect(()=>{if(feed.current)feed.current.scrollTop=feed.current.scrollHeight},[chat,pending])
+  useEffect(()=>{if(feed.current)feed.current.scrollTop=feed.current.scrollHeight},[chat,pending,outbox,outcome])
   async function send(e){
     e.preventDefault()
     const value=draft.trim()
     if(!chat||!value||busy||mood==="bye")return
-    lock(true);warn("");type("");setPending(value);pose("thinking")
+    lock(true);warn("");type("");setPending(value);pose("thinking");report("");prepare(null)
     try{
-      const result=await post("/control/",{op:"ask",id:chat.id,value})
+      const result=await post("/control/",{op:"ask",id:chat.id,value,ticket:currentTicket||null})
       setChat(result)
       pose("success")
+      if(result.effect?.type==="prepare_send"){
+        const plan=result.effect
+        const target=plan.pick?null:plan.targets[0]
+        prepare({...plan,target})
+        if(target)onOpen(target.id)
+      }
       if(result.effect?.type==="open_section")onNavigate(result.effect.section)
       if(result.effect?.type==="open_ticket")onOpen(result.effect.id)
       if(result.effect?.type==="auto_replies")onRefresh()
@@ -56,9 +63,20 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate}){
     catch(e){type(d=>d||value);warn(e.message);pose("idle")}
     finally{lock(false);setPending("")}
   }
+  async function deliver(){
+    if(sending.current||busy||!outbox?.target)return
+    const {target,text}=outbox
+    sending.current=true
+    lock(true);warn("")
+    try{
+      await post("/chats/"+target.id+"/send/",{text})
+      prepare(null);report("Отправлено в "+target.label);onOpen(target.id);onRefresh();pose("success")
+    }catch(e){warn(e.message)}
+    finally{sending.current=false;lock(false)}
+  }
   return <section className={"assistantChat"+(mood==="bye"?" copilotBye":"")} aria-label="ИИ-помощник менеджера">
     <Suspense fallback={<div className="copilotMascot" aria-hidden="true"><span className="copilotFace"><i/><i/><b/></span></div>}><Mascot mood={mood}/></Suspense>
-    <header><span className="copilotMark"><Sparkles size={20}/></span><div className="copilotTitle"><h1>SupportDesk Copilot</h1>
+    <header {...grip} tabIndex={0} aria-label="Переместить помощника" title="Перетащите за заголовок или используйте стрелки"><span className="copilotMark"><Sparkles size={20}/></span><div className="copilotTitle"><h1>SupportDesk Copilot</h1>
       <small className={busy?"copilotWorking":""}>{busy?"Обдумываю ответ…":"Готов к работе"}</small></div>
       <button type="button" aria-pressed={sound} aria-label={sound?"Выключить звук помощника":"Включить звук помощника"} onClick={toggleSound}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>}</button>
       <button type="button" aria-label="Свернуть помощника" onClick={minimize}><Minus size={18}/></button>
@@ -70,6 +88,15 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate}){
         {i===chat.entries.length-1&&x.targets?.map(t=><button className="assistantTarget" key={t.id} onClick={()=>onOpen(t.id)}>{t.label}</button>)}
       </div>)}
       {pending&&<div className="assistantTurn"><p className="assistantMe">{pending}</p><p className="copilotReply copilotTyping" role="status">Обдумываю ответ <i/><i/><i/></p></div>}
+      {outbox&&<section className="copilotConfirm" aria-label="Предпросмотр отправки">
+        {outbox.target?<><b>Получатель: {outbox.target.label}</b><p>{outbox.text}</p>
+          <button type="button" disabled={busy} onClick={deliver}>Подтвердить и отправить</button></>:
+          <><b>Выберите чат</b>
+            {outbox.targets.map(target=><button className="assistantTarget" key={target.id} type="button" onClick={()=>{prepare({...outbox,target});onOpen(target.id)}}>{target.label}</button>)}
+            <p>{outbox.text}</p></>}
+        <button className="copilotCancel" type="button" disabled={busy} onClick={()=>{prepare(null);report("Отправка отменена.")}}>Отмена</button>
+      </section>}
+      {outcome&&<p className="copilotNotice" role="status">{outcome}</p>}
       {error&&<p role="alert">{error}</p>}
     </div>
     <form onSubmit={send}>

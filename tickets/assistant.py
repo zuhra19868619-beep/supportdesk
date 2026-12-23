@@ -50,20 +50,90 @@ def name_variants(name):
     yield LAT_RX.sub(lambda m: LAT[m[0]],low)
 
 
+SEND = re.compile(r"(?:напиши(?:те)?|отправь(?:те)?)(?:\s+(?:ему|ей|сообщение|ответ))*(?:\s*:\s*|\s+)?(.*)", re.I)
+NAMED_SEND = re.compile(r"(?:напиши(?:те)?|отправь(?:те)?)(?:\s+сообщение)?\s+(.{2,80}?)\s*:\s*(.*)",re.I)
+IN_CONTEXT = re.compile(r'(?:напиши(?:те)?|отправь(?:те)?)\s+(?:ему|ей|сообщение|ответ)(?:\s|:|$)|(?:напиши(?:те)?|отправь(?:те)?)\s*[:«"]',re.I)
+COMPOUND = re.compile(r"(.+?)(?:\s*[,;]\s*|\s+и\s+|\s+)(напиши\S*|отправь\S*)(.*)", re.I)
+NAME_END = re.compile(r"(?:ами|ями|ом|ем|ым|им|ой|ою|ев|еву|я|ю|а|у|е|и)$",re.I)
+
+
+def command_text(question):
+    text=question.strip()
+    return re.sub(r"^(открой|покажи)(?=чат|диалог|обращение)",r"\1 ",text,flags=re.I)
+
+
+def send_text(parts):
+    part=(parts if isinstance(parts,str) else parts[1]).strip()
+    if not part:
+        return ""
+    if match:=re.fullmatch(r'(?:«([^»]+)»|"([^"]+)")(?:\s*(?:[,;]\s*)?(?:и\s+)?отправь(?:те)?)?[.! ]*',part,re.I):
+        return (match[1] or match[2]).strip()
+    return re.sub(r"\s*(?:[,;]\s*)?и\s+отправь(?:те)?[.! ]*$","",part,flags=re.I).strip()
+
+
+def find_tickets(user,name):
+    scope=visible(user).select_related("author").order_by("-updated_at","-pk")
+    number=name.lstrip("#№ ")
+    if re.fullmatch("[0-9]{1,17}",number):
+        return list(scope.filter(pk=int(number))[:1])
+    if not 2<=len(name)<=80:
+        return []
+    fields=("author__username","author__first_name","author__last_name")
+    variants=set(name_variants(name))
+    stem=NAME_END.sub("",name,1)
+    if stem!=name and len(stem)>=4:
+        # A matched stem must end in a known name ending, not any longer string.
+        variants.update(name_variants(stem))
+    exact="|".join(re.escape(v) for v in sorted(variants) if v)
+    suffix=r"(?:y|i|j|ye|yi|ya|a|yu|u|й|я|ю|ем|ом|у|а)?"
+    pattern=r"(^|[^a-zа-яё0-9])("+exact+")"+suffix+r"($|[^a-zа-яё0-9])"
+    query=Q()
+    for field in fields:
+        query |= Q(**{field+"__iregex":pattern})
+    rows=list(scope.filter(query)[:6])
+    if rows:
+        return rows
+    return list(scope.filter(title__icontains=name)[:6])
+
+
+def target_for(ticket):
+    return dict(id=ticket.pk,label=f"#{ticket.pk} · {ticket.author.get_full_name() or ticket.author.username} — {ticket.title}",closed=ticket.status in ("resolved","closed"))
+
+
+def prepare_message(rows,body):
+    if not rows:
+        return dict(answer="Не нашёл доступное обращение. Укажите номер чата или сначала откройте его.")
+    if not body:
+        reply=dict(answer='Какой текст отправить? Напишите, например: «Напиши ему: Проверю заказ и вернусь с ответом».')
+        if len(rows)==1:
+            reply["effect"]=dict(type="open_ticket",id=rows[0].pk)
+        else:
+            reply["targets"]=[target_for(t) for t in rows[:5]]
+        return reply
+    targets=[target_for(t) for t in rows[:5] if t.status not in ("closed","resolved")]
+    if not targets:
+        return dict(answer="В закрытый диалог нельзя отправить сообщение. Откройте активное обращение.")
+    return dict(answer="Проверьте получателя и текст перед отправкой." if len(rows)==1 else "Нашёл несколько чатов. Выберите получателя и проверьте текст.",
+                effect=dict(type="prepare_send",targets=targets,text=body,pick=len(rows)>1))
+
+
 def quick_request(question):
-    text=question.strip(" ?!.")
+    text=command_text(question)
     return (HELLO.fullmatch(text) or THANKS.fullmatch(text) or FOLLOWUP.fullmatch(text)
-            or TOGGLE.fullmatch(text) or NAV.fullmatch(text) or SECTION.fullmatch(text))
+            or TOGGLE.fullmatch(text) or NAV.fullmatch(text) or SECTION.fullmatch(text) or SEND.fullmatch(text) or re.fullmatch(r"(?:(?:ну|а)\s+)?как дела[?! .]*",text,re.I))
 
 
-def chat_command(user, question):
+def chat_command(user, question, current_ticket=None):
     # Only the actual message can authorize a command. Classifier output cannot.
-    text=question.strip(" ?!.")
+    text=command_text(question)
+    plain=text.rstrip(".?!").strip()
     if HELLO.fullmatch(text):
         return dict(answer="Привет! 👋 Очередь за тебя не разгребу, но посчитаю, подскажу и открою нужный чат.")
+    if re.fullmatch(r"(?:(?:ну|а)\s+)?как дела[?! .]*",text,re.I):
+        return dict(answer="Отлично! 🐾 Ловлю обращения и держу под рукой нужные чаты. Чем помочь?")
     if THANKS.fullmatch(text):
         return dict(answer="Всегда пожалуйста 😊")
-    if match:=TOGGLE.fullmatch(text):
+    if match:=TOGGLE.fullmatch(plain):
         if not chief(user):
             return dict(answer="Автоответы может переключать только главный менеджер.")
         policy()
@@ -74,36 +144,30 @@ def chat_command(user, question):
         return dict(answer=("Автоответы включены для новых чатов. Уже переданные менеджерам не изменились."
                             if enabled else "Автоответы отключены. Я по-прежнему доступен в этом окне."),
                     effect=dict(type="auto_replies",enabled=enabled))
-    if (section:=SECTION.fullmatch(text)):
+    if (combined:=COMPOUND.fullmatch(text)) and (nav:=NAV.fullmatch(combined[1])):
+        body=SEND.fullmatch(combined[2]+combined[3])
+        if body:
+            return prepare_message(find_tickets(user," ".join(nav[1].split())),send_text(body))
+    if named:=NAMED_SEND.fullmatch(text):
+        if named[1].casefold() not in {"ему","ей","сообщение","ответ"}:
+            rows=find_tickets(user," ".join(named[1].split()))
+            return prepare_message(rows,send_text(named[2]))
+    if body:=SEND.fullmatch(text):
+        if not IN_CONTEXT.match(text):
+            return dict(answer="Укажите адресата и текст: «Напиши Сергею: Здравствуйте!»")
+        rows=find_tickets(user,str(current_ticket)) if current_ticket else []
+        return prepare_message(rows,send_text(body))
+    if (section:=SECTION.fullmatch(plain)):
         name=section[1].casefold().strip()
         place=next((key for key,names in SECTION_NAMES.items() if name in names),None)
         if place:
             if place not in {"all","mine","templates","tasks"} and not chief(user):
                 return dict(answer="У вашей роли нет доступа к этому разделу.")
             return dict(answer="Открываю: "+SECTION_NAMES[place][0]+".",effect=dict(type="open_section",section=place))
-    if not (match:=NAV.fullmatch(text)):
+    if not (match:=NAV.fullmatch(plain)):
         return None
     name=" ".join(match[1].split())
-    scope=visible(user).select_related("author").order_by("-updated_at","-pk")
-    number=name.lstrip("#№ ")
-    if re.fullmatch("[0-9]{1,17}",number):
-        rows=list(scope.filter(pk=int(number))[:1])
-    elif 2<=len(name)<=80:
-        fields=("author__username","author__first_name","author__last_name","title")
-        def matches(value):
-            pattern="|".join(re.escape(v) for v in sorted(set(name_variants(value))) if v)
-            query=Q()
-            for field in fields:
-                query |= Q(**{field+"__iregex":pattern})
-            return query
-        rows=list(scope.filter(matches(name))[:6])
-        if not rows:
-            word=name.split()[-1]
-            stem=re.sub(r"(?:ом|ем|ым|им|ой|ою|ами|ями|а|у|е)$","",word,flags=re.I)
-            if stem!=word and len(stem)>=4:
-                rows=list(scope.filter(matches(stem))[:6])
-    else:
-        rows=[]
+    rows=find_tickets(user,name)
     if not rows:
         return dict(answer="Не нашёл доступный чат. Попробуйте указать имя клиента или номер обращения, например «Открой чат #21».")
     targets=[dict(id=t.pk,label=f"#{t.pk} · {t.author.get_full_name() or t.author.username} — {t.title}") for t in rows[:5]]

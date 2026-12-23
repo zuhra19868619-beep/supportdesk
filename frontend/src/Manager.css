@@ -409,3 +409,33 @@
 @media(prefers-reduced-motion:reduce){.assistantDock .assistantChat,.assistantDock .assistantChat.copilotBye,.copilotFace i,.copilotTyping i{animation:none}}
 
 .copilotMascot:has(canvas) .copilotFace{display:none}
+
+.assistantDock .assistantChat header{cursor:grab;touch-action:none;user-select:none}
+.assistantDock .assistantChat header:active{cursor:grabbing}
+.assistantDock .assistantChat header:focus-visible{outline:2px solid #bbabff;outline-offset:-4px;border-radius:29px}
+.assistantDock .assistantChat header button{cursor:pointer}
+.copilotConfirm{display:grid;gap:8px;padding:12px;background:#292450;border:1px solid #a890f17d;border-radius:16px;margin:8px 0}
+.copilotConfirm p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:8px;background:#1e1c3f;border-radius:8px}
+.copilotConfirm .copilotCancel{background:#ffffff12}
+.copilotConfirm b,.copilotNotice{overflow-wrap:anywhere;color:#e0d2ff}
+.assistantDock.assistantBehindPanel{z-index:5}
+@media(max-width:760px){.assistantBehindPanel{visibility:hidden}}
+
+.assistantDock .assistantChat{
+  border:1px solid #b595fff0;border-top-color:#dfbbff;
+  background:radial-gradient(ellipse at 46% 0,#55427a 0%,#27264c 30%,transparent 64%),linear-gradient(160deg,#242947,#161b35 61%,#332350);
+  border-radius:36px 36px 32px 32px;
+  box-shadow:0 0 0 3px #9a6efa28,inset 0 1px 0 #f1d3ff9e,inset 0 -1px 0 #ce8dff88,0 24px 70px #050817c7;
+}
+.assistantDock .copilotMascot{width:190px;height:156px;top:-128px;cursor:pointer;touch-action:manipulation;
+  filter:drop-shadow(0 0 20px #b07fff73) drop-shadow(0 3px 5px #120b30ae)}
+.assistantDock .copilotMascot:focus-visible{outline:2px solid #ddc1ff;border-radius:44%}
+.assistantDock .copilotFace{width:99px;height:85px}
+.assistantDock .copilotFace:after{content:"";position:absolute;bottom:-12px;width:19px;height:16px;border-radius:50%;left:14%;background:#d7c7f5;box-shadow:49px 0 #d7c7f5}
+.assistantDock .copilotMascot:hover .copilotFace{transform:rotate(11deg);transition:transform .24s}
+.assistantDock .copilotMascot:active .copilotFace{transform:translateY(-8px) rotate(-9deg)}
+@media(max-height:570px){.assistantDock .copilotMascot{width:102px;height:84px;top:-67px}.assistantDock .copilotFace{width:57px;height:48px}}
+
+.assistantDock .copilotMascot{pointer-events:none}
+.assistantDock .mascotTouch{position:absolute;z-index:1;inset:0 0 30px;pointer-events:auto;cursor:pointer}
+@media(max-height:570px){.assistantDock .mascotTouch{bottom:19px}}

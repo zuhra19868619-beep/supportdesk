@@ -175,7 +175,8 @@ class Control(APIView):
                     row=ReportThread(owner=request.user,name=q[:80])
                 import re
                 from .assistant import chat_command, FOLLOWUP, PERIOD
-                reply=chat_command(request.user,q)
+                current=serializers.IntegerField(min_value=1,max_value=10**17-1,allow_null=True).run_validation(d.get("ticket"))
+                reply=chat_command(request.user,q,current)
                 if reply is not None:
                     effect=reply.pop("effect",None)
                     row.entries=(row.entries+[dict(question=q,**reply)])[-100:]
