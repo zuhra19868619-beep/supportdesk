@@ -99,12 +99,27 @@ class Roles(APITestCase):
         import base64
         from unittest.mock import patch
         self.client.force_authenticate(self.user)
-        voice={'name':'voice.webm','data':base64.b64encode(bytes.fromhex('1a45dfa3')+b'test').decode()}
-        with patch('tickets.extras.requests.post') as request,patch.dict('os.environ',CLOUDFLARE_API_TOKEN='test',CLOUDFLARE_ACCOUNT_ID='test'):
-            request.return_value.json.return_value={'result':{'text':'Привет'}}
-            self.assertEqual(self.client.post('/api/chats/transcribe/',voice).data['text'],'Привет')
-        res=self.client.post(self.chat+'send/',{'text':'Привет','file':voice},format='json')
-        self.assertEqual(res.data['file'],'voice.webm')
+        voice={"name":"voice.webm","data":base64.b64encode(bytes.fromhex("1a45dfa3")+b"test").decode(),"seconds":3,"bars":[12,44,20]}
+        with patch("tickets.extras.requests.post") as provider,patch.dict("os.environ",CLOUDFLARE_API_TOKEN="test",CLOUDFLARE_ACCOUNT_ID="test"):
+            provider.return_value.json.return_value={"result":{"text":"Привет"}}
+            self.ticket.ai_enabled=True
+            self.ticket.save(update_fields=["ai_enabled"])
+            with self.captureOnCommitCallbacks(execute=True),patch("tickets.chats.schedule") as schedule:
+                res=self.client.post(self.chat+"send/",{"text":"Голосовое сообщение","file":voice},format="json")
+                schedule.assert_not_called()
+            self.assertEqual(res.status_code,201,res.data)
+            self.assertEqual(res.data["voice"],{"bars":[12,44,20],"seconds":3})
+            mid=res.data["id"]
+            self.assertEqual(self.client.get(self.chat).data["messages"][-1]["voice"],res.data["voice"])
+            provider.assert_not_called()
+            for _ in range(2):
+                self.assertEqual(self.client.post(self.chat+"transcribe/",{"message":mid}).data["text"],"Привет")
+            provider.assert_called_once()
+            from users.models import User
+            stranger=User.objects.create_user(username="stranger")
+            self.client.force_authenticate(stranger)
+            self.assertEqual(self.client.post(self.chat+"transcribe/",{"message":mid}).status_code,404)
+        self.client.force_authenticate(self.user)
         with patch('tickets.extras.compose',return_value='Hello'):
             self.assertEqual(self.client.post(self.chat+'insight/',{'message':res.data['id'],'mode':'en'}).data['text'],'Hello')
 
@@ -464,3 +479,24 @@ class Roles(APITestCase):
         self.assertIsNone(ask(f"Открой чат #{self.ticket.pk}")["effect"])
         self.assertIn("только главный",ask("Выключи автоответы")["entries"][-1]["answer"])
         self.assertTrue(policy().enabled)
+
+    def test_assistant_transliterates_and_navigates(self):
+        from .models import Operator, DeskCase
+        self.user.first_name="Sergey"
+        self.user.save(update_fields=["first_name"])
+        self.client.force_authenticate(self.head)
+        for name in ("Сергей","Сергеем","Sergey"):
+            row=self.client.post("/api/control/",dict(op="ask",value=f"Открой чат с {name}")).data
+            self.assertEqual(row["effect"],dict(type="open_ticket",id=self.ticket.pk))
+        row=self.client.post("/api/control/",dict(op="ask",value="Открой базу знаний")).data
+        self.assertEqual(row["effect"],dict(type="open_section",section="knowledge"))
+        self.user.first_name="Сергей"
+        self.user.save(update_fields=["first_name"])
+        row=self.client.post("/api/control/",dict(op="ask",value="Открой чат с Sergey")).data
+        self.assertEqual(row["effect"],dict(type="open_ticket",id=self.ticket.pk))
+        DeskCase.objects.update_or_create(ticket=self.ticket,defaults={"assignee":self.head})
+        Operator.objects.filter(user=self.op).update(analytics=True)
+        self.client.force_authenticate(self.op)
+        for command in ("Открой базу знаний","Открой чат с Сергей"):
+            row=self.client.post("/api/control/",dict(op="ask",value=command)).data
+            self.assertIsNone(row["effect"])

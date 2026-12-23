@@ -86,6 +86,9 @@ class Attachment(models.Model):
     comment = models.OneToOneField(Comment, on_delete=models.CASCADE, related_name='attachment')
     filename = models.CharField(max_length=180)
     content = models.BinaryField()
+    voice_meta = models.JSONField(default=dict, blank=True)
+    voice_text = models.TextField(blank=True, default="")
+    voice_started = models.DateTimeField(null=True, blank=True)
 
 
 class Policy(models.Model):

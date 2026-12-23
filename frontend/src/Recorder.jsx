@@ -18,11 +18,11 @@ export default function Recorder({id,direct,done,warn,disabled}){
     finally{lock(false)}
   }
   return <>
-    <Voice warn={warn} disabled={busy||disabled||Boolean(file)} ready={(clip,s)=>{set(clip);write(s)}}/>
+    <Voice warn={warn} disabled={busy||disabled||Boolean(file)} ready={clip=>{set(clip);write('')}}/>
     {file&&<div className="clip" role="dialog" aria-label="Проверить запись">
       <b>Голосовое сообщение</b>
       <Preview file={file} clear={()=>{if(!busy)set(null)}}/>
-      <textarea aria-label="Расшифровка" placeholder="Добавьте текст" maxLength={3000} value={text} onChange={e=>write(e.target.value)} onKeyDown={e=>e.stopPropagation()}/>
+      <textarea aria-label="Подпись к голосовому" placeholder="Добавьте подпись (необязательно)" maxLength={3000} value={text} onChange={e=>write(e.target.value)} onKeyDown={e=>e.stopPropagation()}/>
       <button type="button" disabled={busy||disabled} onClick={send}>Отправить запись</button>
     </div>}
   </>

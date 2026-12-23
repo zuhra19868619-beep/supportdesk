@@ -13,10 +13,47 @@ TOGGLE = re.compile(r"(включи|выключи|отключи)\s+(?:аген
 NAV = re.compile(r"(?:открой|перейди|переведи|перекинь|перенаправь|покажи)(?:\s+меня)?(?:\s+[вк])?\s+(?:чат|диалог|обращение)(?:\s+(?:с|со))?\s+(.+)", re.I)
 
 
+SECTION_NAMES = {
+    "knowledge": ("база знаний", "базу знаний", "базе знаний", "знания", "knowledge"),
+    "all": ("обращения", "все обращения", "список обращений"),
+    "mine": ("мои обращения",),
+    "templates": ("шаблоны", "шаблоны ответов"),
+    "tasks": ("задачи", "список задач"),
+    "team": ("команда", "команду", "менеджеры", "менеджеров"),
+    "categories": ("категории", "категории обращений"),
+    "stats": ("аналитика", "аналитику", "статистика", "статистику"),
+    "aiSettings": ("настройки ии", "настройки агента"),
+    "monitor": ("мониторинг",),
+    "incidents": ("инциденты",),
+    "quality": ("контроль качества", "качество"),
+    "rules": ("автоматизации", "автоматизацию"),
+    "versions": ("версии и черновики", "черновики"),
+    "audit": ("журнал действий", "аудит"),
+    "usage": ("использование ии", "расход ии"),
+    "workforce": ("смены", "смены и распределение"),
+    "grants": ("права аналитики",),
+    "reviews": ("проверки диалогов",),
+    "demo": ("демо", "демо-режим"),
+}
+SECTION = re.compile(r"(?:открой(?:те)?|покажи(?:те)?|перейди(?:те)?)(?:\s+меня)?(?:\s+(?:в|к|на))?(?:\s+раздел)?\s+(.+)", re.I)
+CYR = dict(zip("абвгдезийклмнопрстуфхыэё", "abvgdeziyklmnoprstufhyee"))
+CYR.update({"ж":"zh","ц":"ts","ч":"ch","ш":"sh","щ":"shch","ю":"yu","я":"ya","ь":"","ъ":""})
+LAT = {value:key for key,value in CYR.items() if value}
+LAT.update({"e":"е","y":"й","i":"и","kh":"х","ey":"ей","ei":"ей","iy":"ий","ij":"ий","yo":"ё","shch":"щ"})
+LAT_RX=re.compile("|".join(sorted(map(re.escape,LAT),key=len,reverse=True)))
+
+
+def name_variants(name):
+    low=name.lower()
+    yield name
+    yield "".join(CYR.get(ch,ch) for ch in low)
+    yield LAT_RX.sub(lambda m: LAT[m[0]],low)
+
+
 def quick_request(question):
     text=question.strip(" ?!.")
     return (HELLO.fullmatch(text) or THANKS.fullmatch(text) or FOLLOWUP.fullmatch(text)
-            or TOGGLE.fullmatch(text) or NAV.fullmatch(text))
+            or TOGGLE.fullmatch(text) or NAV.fullmatch(text) or SECTION.fullmatch(text))
 
 
 def chat_command(user, question):
@@ -37,6 +74,13 @@ def chat_command(user, question):
         return dict(answer=("Автоответы включены для новых чатов. Уже переданные менеджерам не изменились."
                             if enabled else "Автоответы отключены. Я по-прежнему доступен в этом окне."),
                     effect=dict(type="auto_replies",enabled=enabled))
+    if (section:=SECTION.fullmatch(text)):
+        name=section[1].casefold().strip()
+        place=next((key for key,names in SECTION_NAMES.items() if name in names),None)
+        if place:
+            if place not in {"all","mine","templates","tasks"} and not chief(user):
+                return dict(answer="У вашей роли нет доступа к этому разделу.")
+            return dict(answer="Открываю: "+SECTION_NAMES[place][0]+".",effect=dict(type="open_section",section=place))
     if not (match:=NAV.fullmatch(text)):
         return None
     name=" ".join(match[1].split())
@@ -47,7 +91,7 @@ def chat_command(user, question):
     elif 2<=len(name)<=80:
         fields=("author__username","author__first_name","author__last_name","title")
         def matches(value):
-            pattern=re.escape(value)
+            pattern="|".join(re.escape(v) for v in sorted(set(name_variants(value))) if v)
             query=Q()
             for field in fields:
                 query |= Q(**{field+"__iregex":pattern})

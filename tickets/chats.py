@@ -55,6 +55,8 @@ def message(item, staff=False):
     filename = getattr(item, 'filename', None)
     from .sentiment import quick
     internal=dict(tone=item.tone if item.tone is not None else quick(item.text),toneAI=item.tone_ai) if staff and role=="user" else {}
+    if filename and filename.startswith("voice."):
+        internal["voice"]=getattr(item,"voice_meta",None) or {}
     return dict(**internal,id=item.pk, reactions=list(item.reactions.values()), role=role, text=item.text, at=item.created_at, file=filename,
                 read=bool(item.read_by_user_at if role == 'manager' else item.read_by_manager_at),
                 sender=item.author.username if staff and role=='manager' else None)
@@ -150,7 +152,12 @@ def post(ticket, user, text, upload=None):
     item = ticket.comments.create(author=user,text=text,tone=quick(text) if user.role=="user" else None)
     if isinstance(upload,dict) and upload.get('name') in ('voice.webm','voice.mp4','voice.ogg'):
         body=audio_bytes(upload.get('data'),upload['name'])
-        Attachment.objects.create(comment=item,filename=upload['name'],content=body)
+        meta=dict(
+            bars=serializers.ListField(child=serializers.IntegerField(min_value=0,max_value=100),
+                max_length=32).run_validation(upload.get("bars",[])),
+            seconds=serializers.IntegerField(min_value=0,max_value=46).run_validation(upload.get("seconds",0)))
+        Attachment.objects.create(comment=item,filename=upload["name"],content=body,voice_meta=meta)
+        item.voice_meta=meta
         item.filename=upload['name']
     elif upload:
         if user.role != 'manager':
@@ -169,7 +176,7 @@ def post(ticket, user, text, upload=None):
     ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
     from .intents import handle
     handled = user.role=="user" and handle(ticket,item)
-    if ticket.ai_enabled and not handled:
+    if ticket.ai_enabled and not handled and not (getattr(item,'voice_meta',None) and text=='Голосовое сообщение'):
         transaction.on_commit(lambda: schedule(item))
     if user.role=="user" and not handled and len(text)>=35:
         transaction.on_commit(lambda: schedule_tone(item))
@@ -243,7 +250,7 @@ class ChatViewSet(Extras,viewsets.GenericViewSet):
 
     def retrieve(self, request, pk=None):
         ticket = self.get_object()
-        rows = ticket.comments.select_related('author').annotate(filename=F('attachment__filename'))
+        rows = ticket.comments.select_related('author').annotate(filename=F('attachment__filename'),voice_meta=F('attachment__voice_meta'))
         before = request.query_params.get('before')
         if before:
             rows = rows.filter(pk__lt=serializers.IntegerField(min_value=1).run_validation(before))

@@ -375,3 +375,37 @@
 .assistantDock .assistantChat input{padding:6px;font-size:16px}
 .assistantChat .assistantTarget{display:block;text-align:left;font-size:12px}
 @media(max-width:760px){.mx.view-chat .assistantDock{bottom:max(62px,calc(env(safe-area-inset-bottom) + 55px))}}
+
+.assistantDock .assistantChat{height:min(465px,64dvh);width:min(376px,calc(100vw - 24px));position:relative;overflow:visible;color:#f2efff;
+  border-radius:29px;background:radial-gradient(ellipse at 50% 0,#312654 0,transparent 54%),linear-gradient(155deg,#202647,#111932 68%,#29214b);
+  border:1px solid #b595ff8c;box-shadow:0 0 0 3px #9a6efa1a,inset 0 1px 0 #dbb8ff75,0 22px 60px #05081ace;animation:copilotEnter .35s cubic-bezier(.2,.75,.3,1)}
+.assistantDock .assistantChat.copilotBye{animation:copilotLeave .44s ease forwards;pointer-events:none}
+.assistantDock .assistantChat header{gap:8px;padding:14px 13px 11px 16px;border-color:#ad97de32}
+.copilotMark{display:grid;place-items:center;width:37px;height:37px;flex:none;border-radius:15px;color:#ebd9ff;background:linear-gradient(140deg,#7966d5,#3d336d);box-shadow:inset 0 1px 0 #d2b8ff66}
+.copilotTitle{min-width:0;flex:1}
+.copilotTitle h1{font-size:15px;letter-spacing:-.02em}
+.copilotTitle small{display:flex;align-items:center;gap:5px;margin-top:3px;color:#c5c8e6;font-size:11px}
+.copilotTitle small:before{content:"";width:6px;height:6px;border-radius:50%;background:#77e3b4;box-shadow:0 0 8px #77e3b477}
+.copilotTitle small.copilotWorking:before{background:#be9bff}
+.assistantDock header button{border-radius:50%;padding:7px;background:#c9bbff15;color:#e2dcff}
+.assistantDock .assistantFeed{padding:13px 14px;scrollbar-width:thin;scrollbar-color:#8481bc70 transparent}
+.assistantDock .assistantTurn .assistantMe{background:#9292cd30;border:1px solid #aba9e638;color:#f6f1ff;padding:8px 12px}
+.assistantDock .copilotReply{justify-self:start;max-width:95%;padding:9px 12px;border-radius:6px 17px 17px 17px;border:1px solid #9a82f24d;background:linear-gradient(135deg,#423477a3,#343368d4)}
+.assistantDock .assistantChat form{margin:0 12px 12px;width:auto;background:#1c2143;border-color:#a98af381;box-shadow:0 0 0 2px #8052b626}
+.assistantDock form button{border-radius:50%;background:linear-gradient(140deg,#8b6df0,#5042a1)}
+.assistantDock .assistantHello{margin-top:3vh}
+.copilotTyping i{display:inline-block;width:3px;height:3px;margin-left:3px;border-radius:50%;background:#d9c0ff;animation:copilotDot 1.3s infinite alternate}
+.copilotTyping i:nth-child(2){animation-delay:.16s}.copilotTyping i:nth-child(3){animation-delay:.32s}
+.copilotMascot{position:absolute;z-index:2;width:146px;height:120px;top:-103px;left:50%;transform:translateX(-50%);filter:drop-shadow(1px 6px 19px #9b72f49b);display:grid;place-items:center}
+.copilotMascot canvas{width:100%!important;height:auto!important}
+.copilotFace{display:flex;position:relative;align-items:center;justify-content:center;gap:17px;width:80px;height:69px;border-radius:50%;background:radial-gradient(at 66% 24%,#fff9ee,#d8c8f7 51%,#8f8bde 83%);box-shadow:0 4px 7px #231a4d,inset 0 2px 1px #fff6}
+.copilotFace i{width:12px;height:14px;border-radius:50%;background:radial-gradient(at 34% 28%,#fff 8%,#473d78 19%,#211b43 64%);animation:copilotBlink 4.9s infinite}
+.copilotFace b{position:absolute;left:43%;top:55%;width:16%;height:10%;border-bottom:2px solid #393056;border-radius:50%}
+@keyframes copilotBlink{96%,100%{transform:scaleY(1)}98%{transform:scaleY(.08)}}
+@keyframes copilotEnter{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes copilotLeave{0%,45%{opacity:1}100%{opacity:0;transform:translateY(12px) scale(.95)}}
+@keyframes copilotDot{to{opacity:.33;transform:translateY(-2px)}}
+@media(max-height:570px){.copilotMascot{width:87px;height:72px;top:-60px}.assistantDock .assistantChat{height:61dvh}}
+@media(prefers-reduced-motion:reduce){.assistantDock .assistantChat,.assistantDock .assistantChat.copilotBye,.copilotFace i,.copilotTyping i{animation:none}}
+
+.copilotMascot:has(canvas) .copilotFace{display:none}

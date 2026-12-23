@@ -1,4 +1,7 @@
 import base64
+from datetime import timedelta
+from django.utils import timezone
+from django.db.models import Q
 import binascii
 import os
 import re
@@ -100,10 +103,26 @@ class Extras:
             return Response({'text':'Черновик сохранён в базе знаний.' if ok else 'Проверьте базу знаний: черновик уже существует или недостаточно данных.'})
         raise PermissionDenied()
 
-    @action(detail=False, methods=['post'])
-    def transcribe(self,request):
-        data=request.data.get('data')
-        audio_bytes(data,request.data.get('name'))
+    @action(detail=True, methods=["post"])
+    def transcribe(self,request,pk=None):
+        from .models import Attachment
+        ticket=self.get_object()
+        cid=serializers.IntegerField(min_value=1).run_validation(request.data.get("message"))
+        clips=Attachment.objects.filter(comment__ticket=ticket,comment_id=cid,
+            filename__in=("voice.webm","voice.mp4","voice.ogg"))
+        clip=get_object_or_404(clips.only("pk","voice_text"))
+        if clip.voice_text:
+            return Response({"text":clip.voice_text})
+        started=timezone.now()
+        if not clips.filter(voice_text="").filter(Q(voice_started=None)|Q(voice_started__lt=started-timedelta(seconds=60))).update(voice_started=started):
+            clip.refresh_from_db(fields=["voice_text"])
+            if clip.voice_text:
+                return Response({"text":clip.voice_text})
+            return Response({"detail":"Расшифровка уже выполняется. Попробуйте чуть позже."},status=409)
+        try:
+            data=base64.b64encode(clips.values_list("content",flat=True).get()).decode("ascii")
+        except Attachment.DoesNotExist:
+            return Response({"detail":"Голосовое сообщение удалено."},status=404)
         try:
             account=os.environ['CLOUDFLARE_ACCOUNT_ID']
             r=invoke("voice",f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/openai/whisper-large-v3-turbo',
@@ -112,6 +131,9 @@ class Extras:
             value=r.json()['result']['text'].strip()
             if not value:
                 raise ValueError()
+            clips.filter(voice_started=started).update(voice_text=value[:3000],voice_started=None)
             return Response({'text':value[:3000]})
         except (ValueError,KeyError,TypeError,AttributeError,requests.RequestException):
-            raise ValidationError({'detail':'Не удалось распознать речь. Добавьте текст вручную.'})
+            raise ValidationError({'detail':'Не удалось распознать речь. Попробуйте позже.'})
+        finally:
+            clips.filter(voice_started=started).update(voice_started=None)

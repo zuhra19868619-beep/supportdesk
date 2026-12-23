@@ -10,6 +10,7 @@ import Manager from './Manager'
 import {Rating} from "./Extras"
 import Feedback from './Feedback'
 import {download} from './download'
+import VoicePlayer from "./VoicePlayer"
 
 const done = chat => ['closed','resolved'].includes(chat?.status)
 const time = at => new Date(at).toLocaleTimeString('ru', {hour:'2-digit',minute:'2-digit'})
@@ -299,9 +300,11 @@ export default function App() {
                     {!mine&&<i>{m.role==='ai'?<Bot/>:<Icon name={m.role==='manager'?'agent':'user'} size={17}/>}</i>}
                     <div className="bubble">
                       {!mine&&<b>{m.role==='ai'?'ИИ-помощник':m.role==='manager'?'Менеджер':chat.owner}</b>}
-                      <div>{m.text}</div><Feedback id={id} m={m} refresh={refreshNow} warn={warn}/>
-                      {m.file&&<button className="text" onClick={()=>download(id,m.id).catch(e=>warn(e.message))}>Скачать · {m.file}</button>}
-                      <time>{time(m.at)}</time>
+                      {(!m.voice||m.text!=="Голосовое сообщение")&&<div>{m.text}</div>}
+                      {m.voice&&<VoicePlayer id={id} m={m} warn={warn} at={time(m.at)} mine={m.role==="user"}/>}
+                      <Feedback id={id} m={m} refresh={refreshNow} warn={warn}/>
+                      {m.file&&!m.voice&&<button className="text" onClick={()=>download(id,m.id).catch(e=>warn(e.message))}>Скачать · {m.file}</button>}
+                      {!m.voice&&<time>{time(m.at)}</time>}
                     </div>
                   </article>}
               </div>

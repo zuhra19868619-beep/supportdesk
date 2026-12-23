@@ -150,3 +150,22 @@ article.mine{justify-content:flex-end}
 @keyframes record-pulse{50%{opacity:.35}}
 @media(max-width:425px){.voiceCapture{gap:4px}.voiceWave i:nth-child(n+7){display:none}}
 @media(prefers-reduced-motion:reduce){.voiceDot{animation:none}.voiceWave i{transition:none;transform:scaleY(.45)}}
+
+.voiceCapture{background:linear-gradient(130deg,#244c75,#376799);min-height:34px;color:#fff;gap:8px}
+.voiceDot{background:#ff7b94}
+.voiceWave i{background:#e4f1ff}
+.voiceBubble{display:block;min-width:min(240px,61vw);width:min(295px,62vw);margin:2px 0;border-radius:16px;background:linear-gradient(155deg,#396ba4,#2e578b);color:#fff;padding:8px 9px;box-sizing:border-box}
+.voiceBubble audio{display:none}
+.voiceBubbleRow{display:flex;align-items:center;gap:7px}
+.voiceTrack{flex:1;min-width:0;position:relative;color:#fff}
+.voiceShape{display:flex;align-items:center;justify-content:space-between;gap:2px;height:23px;overflow:hidden}
+.voiceShape i{display:block;flex:1;min-width:1px;max-width:3px;background:#d9eaff;border-radius:6px}
+.voiceShape i.heard{background:#87c6fe}
+.voiceTrack input{position:absolute;inset:0;width:100%;height:23px;margin:0;opacity:0;cursor:pointer}
+.voiceTrack:focus-within .voiceShape{outline:1px solid #fff;border-radius:5px}
+.voiceFooter{display:flex;align-items:center;justify-content:space-between;gap:4px;color:#e5efff;font-size:11px}
+.voiceBubble .voiceFooter time{position:static;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;font-size:10px;color:#d0e9ff}
+.voiceBubble .voicePlay,.voiceBubble .voiceDecode{display:grid;place-items:center;flex:none;padding:0;width:36px;height:36px;border:none;border-radius:50%;color:#2d5e90;background:#fff;cursor:pointer}
+.voiceBubble .voiceDecode{align-self:flex-start;width:27px;height:27px;border-radius:9px;color:#edf6ff;background:#ffffff23}
+.voiceBubble button:disabled{opacity:.5;cursor:default}
+.voiceBubble .voiceTranscript{margin:7px 1px 0;padding-top:7px;border-top:1px solid #dcecff40;color:#fff;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}

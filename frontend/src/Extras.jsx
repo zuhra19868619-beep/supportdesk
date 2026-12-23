@@ -1,17 +1,17 @@
 import {useEffect,useRef,useState} from 'react'
 import {Mic,Square} from 'lucide-react'
-import {api,post} from './api'
+import {post} from './api'
 
 export function Voice({ready,warn,disabled}){
   const [state,set]=useState('')
-  const recorder=useRef(null), alive=useRef(false), bars=useRef(null)
+  const recorder=useRef(null), alive=useRef(false), bars=useRef(null), levels=useRef([]), started=useRef(0), deadline=useRef(null)
   const [elapsed,setElapsed]=useState(0)
   useEffect(()=>{
     if(state!=="rec")return
     const begin=performance.now()
     const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-begin)/1000)),200)
     const Audio=window.AudioContext || window.webkitAudioContext
-    let frame, context
+    let frame, context, sampled=0
     try{
       if(Audio){
         context=new Audio()
@@ -20,9 +20,18 @@ export function Voice({ready,warn,disabled}){
         analyser.fftSize=256
         source.connect(analyser)
         const samples=new Uint8Array(analyser.frequencyBinCount)
-        function draw(){
-          analyser.getByteFrequencyData(samples)
-          bars.current?.childNodes.forEach((bar,i)=>bar.style.setProperty("--level",Math.max(.16,samples[(i*3)%samples.length]/255)))
+        function draw(now=0){
+          if(now-sampled>=65){
+            sampled=now
+            analyser.getByteTimeDomainData(samples)
+            const energy=Math.sqrt(samples.reduce((sum,v)=>sum+((v-128)/128)**2,0)/samples.length)
+            const level=Math.min(1,energy*4)
+            levels.current.push(level)
+            bars.current?.childNodes.forEach((bar,i)=>{
+              const prior=levels.current.at(i-bar.parentNode.childNodes.length)??0
+              bar.style.setProperty("--level",Math.max(.13,prior))
+            })
+          }
           frame=requestAnimationFrame(draw)
         }
         draw()
@@ -37,13 +46,13 @@ export function Voice({ready,warn,disabled}){
   },[state])
   useEffect(()=>{alive.current=true;return ()=>{
     alive.current=false
+    clearTimeout(deadline.current)
     const r=recorder.current
     if(r){r.onstop=null;r.stream.getTracks().forEach(t=>t.stop())}
   }},[])
   async function start(){
     if(state==='rec'){recorder.current.stop();return}
     if(!window.MediaRecorder||!navigator.mediaDevices)return warn('Браузер не поддерживает запись.')
-    if(!confirm('До 45 секунд. Для расшифровки запись будет передана Cloudflare при остановке. В чат она попадёт только после отправки.'))return
     let stream
     try{
       set('wait')
@@ -55,7 +64,8 @@ export function Voice({ready,warn,disabled}){
       recorder.current=r
       const chunks=[]
       r.ondataavailable=e=>chunks.push(e.data)
-      r.onstop=async()=>{
+      r.onstop=()=>{
+        clearTimeout(deadline.current)
         stream.getTracks().forEach(t=>t.stop())
         if(!alive.current)return
         set('wait')
@@ -63,17 +73,17 @@ export function Voice({ready,warn,disabled}){
         if(!blob.size||blob.size>1500000){set('');return warn('Повторите короткую запись до 1,5 МБ.')}
         const reader=new FileReader()
         reader.onerror=()=>{set('');warn('Ошибка записи')}
-        reader.onload=async()=>{
+        reader.onload=()=>{
           if(!alive.current)return
-          const file={name:'voice.'+mimeType.split('/')[1],data:reader.result.split(',')[1]}
-          let text=''
-          try{text=(await post('/chats/transcribe/',file)).text}catch(e){if(alive.current)warn(e.message)}
-          if(alive.current){ready(file,text);set('')}
+          const samples=levels.current, rate=Math.max(1,samples.length/26)
+          const wave=Array.from({length:Math.min(26,samples.length)},(_,i)=>Math.round(Math.max(...samples.slice(Math.floor(i*rate),Math.max(Math.floor(i*rate)+1,Math.floor((i+1)*rate))))*100))
+          const seconds=Math.min(45,Math.max(1,Math.round((performance.now()-started.current)/1000)))
+          ready({name:'voice.'+mimeType.split('/')[1],data:reader.result.split(',')[1],bars:wave,seconds});set('')
         }
         reader.readAsDataURL(blob)
       }
-      r.start();setElapsed(0);set('rec')
-      setTimeout(()=>{if(r.state==='recording')r.stop()},45000)
+      levels.current=[];started.current=performance.now();r.start();setElapsed(0);set('rec')
+      deadline.current=setTimeout(()=>{if(r.state==='recording')r.stop()},45000)
     }catch{stream?.getTracks().forEach(t=>t.stop());warn('Проверьте разрешение микрофона и поддержку записи.');set('')}
   }
   if(state==="rec")return <div className="voiceCapture">
@@ -88,7 +98,7 @@ export function Preview({file,clear}){
   return <div className="record"><audio controls src={'data:audio/'+file.name.split('.')[1]+';base64,'+file.data}/><button type="button" onClick={clear}>Убрать</button></div>
 }
 export function Tools({id,m,warn}){
-  const [result,set]=useState(''),[audio,play]=useState('')
+  const [result,set]=useState('')
   async function translate(e){
     const mode=e.target.value
     e.target.value=''
@@ -96,15 +106,8 @@ export function Tools({id,m,warn}){
     try{set((await post('/chats/'+id+'/insight/',{mode,message:m.id})).text)}
     catch(err){set('');warn(err.message)}
   }
-  async function load(){
-    try{
-      const f=await api('/chats/'+id+'/download/?comment='+m.id)
-      play('data:audio/'+f.name.split('.')[1]+';base64,'+f.data)
-    }catch(e){warn(e.message)}
-  }
   return <>
-    {m.file?.startsWith('voice.')&& (audio?<audio controls autoPlay src={audio}/>:<button type="button" onClick={load}>▷ Слушать</button>)}
-    <select aria-label="Перевести сообщение" defaultValue="" onChange={translate}><option value="" disabled>Перевод</option><option value="ru">Русский</option><option value="uz">O‘zbek</option><option value="en">English</option></select>
+    {!m.file?.startsWith("voice.")&&<select aria-label="Перевести сообщение" defaultValue="" onChange={translate}><option value="" disabled>Перевод</option><option value="ru">Русский</option><option value="uz">O‘zbek</option><option value="en">English</option></select>}
     {result&&<button className="translated" onClick={()=>set('')}>{result} ×</button>}
   </>
 }

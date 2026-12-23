@@ -12,6 +12,7 @@ import {api,post,leave,remember,remembered} from './api'
 import {Brief} from "./Extras"
 import Feedback from './Feedback'
 import {download} from './download'
+import VoicePlayer from "./VoicePlayer"
 import Knowledge from './Knowledge'
 import './Manager.css'
 
@@ -296,6 +297,17 @@ export default function Manager({me}){
   const agents=team.map(u=><option key={u.id} value={u.id}>{agent(u)}</option>)
   const cats=categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)
   const nav=[['all',MessageSquare,'Обращения',stats?.counts.new],['mine',Inbox,'Мои обращения',list?.mine],['team',Users,'Команда'],['categories',Layers,'Категории'],['templates',Copy,'Шаблоны ответов'],['stats',ChartColumn,'Аналитика'],['tasks',ListChecks,'Задачи',tasks.length]]
+  function assistantNavigate(section){
+    if (section==="all" || section==="mine"){
+      narrow({mine:Number(section==="mine")},true)
+    }else if (section==="knowledge"){
+      if(!lead)return
+      library.current?.click()
+    }else if (["templates","tasks"].includes(section)||lead&&(["team","categories","stats","aiSettings"].includes(section)||Object.hasOwn(pages,section))){
+      modal(section)
+    }else return
+    setAssistant(false)
+  }
   function focusSearch(){screen('list');drawer(false);setTimeout(()=>find.current?.focus(),50)}
 
   return <div className={'mx view-'+mobile+(lead?'':' operator')}>
@@ -366,11 +378,13 @@ export default function Manager({me}){
                 {m.role==='system'?<center>{m.text}</center>:<div className={'mx-msg '+m.role}>
                   {m.role==='user'&&<Avatar name={chat.owner}/>}
                   <div>{m.role==='ai'&&<b>ИИ-помощник</b>}{m.role==='manager'&&m.sender!==me.username&&<b>{m.sender}</b>}
-                  <span>{m.text}</span>{m.file&&<button onClick={()=>download(id,m.id).catch(e=>warn(e.message))}><Paperclip/>{m.file}</button>}
+                  {(!m.voice||m.text!=="Голосовое сообщение")&&<span>{m.text}</span>}
+                  {m.voice&&<VoicePlayer id={id} m={m} warn={warn} at={time(m.at)} mine={m.role==="manager"}/>}
+                  {m.file&&!m.voice&&<button onClick={()=>download(id,m.id).catch(e=>warn(e.message))}><Paperclip/>{m.file}</button>}
                   <Feedback id={id} m={m} refresh={reload} warn={warn}/>
                   <div className="mx-msgline">
                   {m.role==='user'&&!closed&&<button disabled={busy||Boolean(draft)} onClick={()=>suggest(m.id)}><Sparkles/>ИИ-ответ</button>}
-                  <time>{time(m.at)} {m.role==='manager'&&(m.read?<CheckCheck/>:<Check/>)}</time></div></div>
+                  {!m.voice&&<time>{time(m.at)} {m.role==='manager'&&(m.read?<CheckCheck/>:<Check/>)}</time>}</div></div>
                 </div>}
               </div>)}
             </div>
@@ -428,7 +442,7 @@ export default function Manager({me}){
         </div>
       </div>
       {(lead||me.analytics)&&!panel&&<div className="assistantDock">
-        {assistant?<AssistantChat back={()=>setAssistant(false)} onOpen={key=>{select(key);setAssistant(false)}} onRefresh={reload}/>:
+        {assistant?<AssistantChat back={()=>setAssistant(false)} onOpen={key=>{select(key);setAssistant(false)}} onRefresh={reload} onNavigate={assistantNavigate}/>:
           <button className="assistantLaunch" aria-label="Открыть ИИ-помощника" onClick={()=>setAssistant(true)}><Sparkles size={17}/> Помощник</button>}
       </div>}
     </main>

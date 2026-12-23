@@ -1,11 +1,39 @@
-import {useEffect,useRef,useState} from "react"
-import {Minus,ArrowUp} from "lucide-react"
+import {lazy,Suspense,useEffect,useRef,useState} from "react"
+import {Minus,Send,Sparkles,Volume2,VolumeX} from "lucide-react"
 import {api,post} from "./api"
 
-export default function AssistantChat({back,onOpen,onRefresh}){
+const Mascot=lazy(()=>import("./CopilotMascot"))
+function greet(message){
+  if(!("speechSynthesis" in window)||!("SpeechSynthesisUtterance" in window))return
+  const voice=new SpeechSynthesisUtterance(message)
+  voice.lang="ru-RU";voice.rate=.94;voice.pitch=1.1
+  window.speechSynthesis.speak(voice)
+}
+
+export default function AssistantChat({back,onOpen,onRefresh,onNavigate}){
   const [chat,setChat]=useState(null),[draft,type]=useState(""),[busy,lock]=useState(false),[error,warn]=useState("")
   const [pending,setPending]=useState("")
-  const feed=useRef(null)
+  const [mood,pose]=useState("hello"),[sound,enableSound]=useState(()=>localStorage.getItem("supportdesk-copilot-sound")==="on")
+  const feed=useRef(null), timeout=useRef(null)
+  const soundRef=useRef(sound)
+  useEffect(()=>{
+    if(soundRef.current)greet("Привет!")
+    return ()=>clearTimeout(timeout.current)
+  },[])
+  function toggleSound(){
+    soundRef.current=!sound
+    enableSound(!sound)
+    localStorage.setItem("supportdesk-copilot-sound",sound?"off":"on")
+    if(!sound)greet("Привет!")
+    else if("speechSynthesis" in window)window.speechSynthesis.cancel()
+  }
+  function minimize(){
+    if(mood==="bye")return
+    pose("bye")
+    if(soundRef.current)greet("Пока!")
+    clearTimeout(timeout.current)
+    timeout.current=setTimeout(back,matchMedia("(prefers-reduced-motion: reduce)").matches?0:440)
+  }
   useEffect(()=>{
     let active=true
     api("/control/?view=assistant").then(data=>{if(active)setChat(data)}).catch(e=>{if(active)warn(e.message)})
@@ -15,31 +43,38 @@ export default function AssistantChat({back,onOpen,onRefresh}){
   async function send(e){
     e.preventDefault()
     const value=draft.trim()
-    if(!chat||!value||busy)return
-    lock(true);warn("");type("");setPending(value)
+    if(!chat||!value||busy||mood==="bye")return
+    lock(true);warn("");type("");setPending(value);pose("thinking")
     try{
       const result=await post("/control/",{op:"ask",id:chat.id,value})
       setChat(result)
+      pose("success")
+      if(result.effect?.type==="open_section")onNavigate(result.effect.section)
       if(result.effect?.type==="open_ticket")onOpen(result.effect.id)
       if(result.effect?.type==="auto_replies")onRefresh()
     }
-    catch(e){type(d=>d||value);warn(e.message)}
+    catch(e){type(d=>d||value);warn(e.message);pose("idle")}
     finally{lock(false);setPending("")}
   }
-  return <section className="assistantChat" aria-label="ИИ-помощник менеджера">
-    <header><h1>ИИ-помощник</h1><button type="button" aria-label="Свернуть помощника" onClick={back}><Minus size={18}/></button></header>
+  return <section className={"assistantChat"+(mood==="bye"?" copilotBye":"")} aria-label="ИИ-помощник менеджера">
+    <Suspense fallback={<div className="copilotMascot" aria-hidden="true"><span className="copilotFace"><i/><i/><b/></span></div>}><Mascot mood={mood}/></Suspense>
+    <header><span className="copilotMark"><Sparkles size={20}/></span><div className="copilotTitle"><h1>SupportDesk Copilot</h1>
+      <small className={busy?"copilotWorking":""}>{busy?"Обдумываю ответ…":"Готов к работе"}</small></div>
+      <button type="button" aria-pressed={sound} aria-label={sound?"Выключить звук помощника":"Включить звук помощника"} onClick={toggleSound}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>}</button>
+      <button type="button" aria-label="Свернуть помощника" onClick={minimize}><Minus size={18}/></button>
+    </header>
     <div className="assistantFeed" ref={feed} role="log" aria-label="Переписка с помощником">
       {!chat&&!error&&<p>Загружаю переписку…</p>}
       {chat&&!chat.entries.length&&!pending&&<div className="assistantHello"><h2>Что хотите узнать?</h2><p>Спросите об обращениях, клиентах или работе команды.</p></div>}
-      {chat?.entries.map((x,i)=><div className="assistantTurn" key={i}><p className="assistantMe">{x.question}</p><p>{x.answer}</p>
+      {chat?.entries.map((x,i)=><div className="assistantTurn" key={i}><p className="assistantMe">{x.question}</p><p className="copilotReply">{x.answer}</p>
         {i===chat.entries.length-1&&x.targets?.map(t=><button className="assistantTarget" key={t.id} onClick={()=>onOpen(t.id)}>{t.label}</button>)}
       </div>)}
-      {pending&&<div className="assistantTurn"><p className="assistantMe">{pending}</p><p role="status">Смотрю данные…</p></div>}
+      {pending&&<div className="assistantTurn"><p className="assistantMe">{pending}</p><p className="copilotReply copilotTyping" role="status">Обдумываю ответ <i/><i/><i/></p></div>}
       {error&&<p role="alert">{error}</p>}
     </div>
     <form onSubmit={send}>
       <input name="question" aria-label="Вопрос помощнику" placeholder="Напишите сообщение…" disabled={!chat} value={draft} maxLength={300} onChange={e=>type(e.target.value)}/>
-      <button type="submit" aria-label="Отправить вопрос" disabled={!chat||busy||!draft.trim()}><ArrowUp size={19}/></button>
+      <button type="submit" aria-label="Отправить вопрос" disabled={!chat||busy||!draft.trim()}><Send size={17}/></button>
     </form>
   </section>
 }
