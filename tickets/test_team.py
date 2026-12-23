@@ -569,3 +569,65 @@ class Roles(APITestCase):
         self.assertIsNone(ask("Открой карточку клиента",self.ticket.pk)["effect"])
         self.assertIsNone(ask("Напиши короткий промпт")["effect"])
         self.assertEqual(self.client.post("/api/team/settings/",{"prompt":"Новый"},format="json").status_code,403)
+
+
+class WeekReports(APITestCase):
+    def setUp(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from .metrics import ZONE
+        self.at = lambda day, hour=0: datetime(2026, 12, day, hour, tzinfo=ZONE)
+        self.enterContext(patch("django.utils.timezone.now", return_value=self.at(23, 12)))
+
+    def ticket(self, day):
+        from .models import Category, Ticket
+        author, _ = User.objects.get_or_create(username="customer")
+        category, _ = Category.objects.get_or_create(name="Test")
+        ticket = Ticket.objects.create(author=author, category=category, title="Test")
+        Ticket.objects.filter(pk=ticket.pk).update(created_at=self.at(day))
+
+    def test_previous_week(self):
+        from .metrics import bounds
+        at = self.at
+        self.assertEqual(bounds(30, "за прошлую неделю"), (at(14), at(21), at(7), at(14)))
+
+    def test_rolling_week(self):
+        from .metrics import bounds
+        at = self.at
+        self.assertEqual(bounds(30, "за неделю"), (at(16, 12), at(23, 12), at(9, 12), at(16, 12)))
+
+    def test_start_included(self):
+        from .metrics import metrics
+        self.ticket(14)
+        data = metrics(7, "за прошлую неделю")
+        self.assertEqual((data["total"], data["previous"]), (1, 0))
+
+    def test_end_excluded(self):
+        from .metrics import metrics
+        self.ticket(21)
+        self.assertEqual(metrics(7, "за прошлую неделю")["total"], 0)
+
+    def test_followup(self):
+        from unittest.mock import patch
+        from .models import Policy
+        manager = User.objects.create_user(username="manager", role="manager")
+        Policy.objects.create(pk=1, chief=manager)
+        self.client.force_authenticate(manager)
+        for day in (14, 15, 22):
+            self.ticket(day)
+
+        def ask(value, **kwargs):
+            with patch("tickets.metrics.interpret", return_value=None):
+                response = self.client.post("/api/control/", dict(op="ask", value=value, **kwargs), format="json")
+            self.assertEqual(response.status_code, 200, response.content)
+            return response.data
+
+        thread = ask("Сколько сегодня обращений?")
+        self.assertEqual(thread["entries"][-1]["stats"]["total"], 0)
+        for question, expected in (("А за прошлую неделю?", 2), ("А за неделю?", 1)):
+            with self.subTest(question=question):
+                result = ask(question, id=thread["id"])
+                self.assertEqual(result["id"], thread["id"])
+                entry = result["entries"][-1]
+                self.assertEqual(entry["stats"]["total"], expected)
+                self.assertIn(f"Поступило: {expected}.", entry["answer"])

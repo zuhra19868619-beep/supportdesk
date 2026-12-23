@@ -27,6 +27,10 @@ def bounds(days,question):
         if "прошл" in question and "сравн" not in question and "текущ" not in question:
             return last,first,(last-timedelta(days=1)).replace(day=1),last
         return first,end,last,first
+    if "прошлую неделю" in " ".join(question.split()):
+        monday=today-timedelta(days=today.weekday())
+        week=timedelta(days=7)
+        return monday-week,monday,monday-2*week,monday-week
     span=timedelta(days=7 if "недел" in question else days)
     return end-span,end,end-span*2,end-span
 
