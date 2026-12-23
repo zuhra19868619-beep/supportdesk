@@ -92,7 +92,8 @@ export default function Manager({me}){
   const [past,prepend]=useState({})
   const [notice,tell]=useState('')
   const [now,tick]=useState(hour)
-  const library=useRef(null)
+  const library=useRef(null),newArticle=useRef(null)
+  const [assistantPrompt,stagePrompt]=useState(null)
   const [writing,working]=useState('')
   const feed=useRef(null),input=useRef(null),file=useRef(null),find=useRef(null),stick=useRef(true)
   const list=useData('/desk/?'+new URLSearchParams(filter),rev,5500,warn)
@@ -143,7 +144,7 @@ export default function Manager({me}){
   const title=filter.mine?'Мои обращения':filter.unread?'Непрочитанные':'Обращения'
   const [assistant,setAssistant]=useState(false)
   const {dock,grip}=useCopilotPosition()
-  function modal(key=''){choose(null);open(key);drawer(false);showEmoji(false)}
+  function modal(key=''){choose(null);open(key);drawer(false);showEmoji(false);stagePrompt(null)}
   function reload(){refresh(v=>v+1)}
   function info(text){tell(text);setTimeout(()=>tell(''),2500)}
   function select(next){
@@ -299,15 +300,22 @@ export default function Manager({me}){
   const agents=team.map(u=><option key={u.id} value={u.id}>{agent(u)}</option>)
   const cats=categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)
   const nav=[['all',MessageSquare,'Обращения',stats?.counts.new],['mine',Inbox,'Мои обращения',list?.mine],['team',Users,'Команда'],['categories',Layers,'Категории'],['templates',Copy,'Шаблоны ответов'],['stats',ChartColumn,'Аналитика'],['tasks',ListChecks,'Задачи',tasks.length]]
-  function assistantNavigate(section){
+  function assistantNavigate(section,{prompt}={}){
     if (section==="all" || section==="mine"){
       narrow({mine:Number(section==="mine")},true)
-    }else if (section==="knowledge"){
+    }else if (section==="search"){
+      modal();focusSearch()
+    }else if (section==="chatInfo"){
+      if(chat){modal();screen("info");requestAnimationFrame(()=>document.querySelector(".mx-info")?.focus({preventScroll:true}))}
+    }else if (section==="chatActions" && chat){
+      modal("more")
+    }else if (section==="knowledge" || section==="newArticle"){
       if(!lead)return
-      library.current?.click()
-    }else if (["templates","tasks"].includes(section)||lead&&(["team","categories","stats","aiSettings"].includes(section)||Object.hasOwn(pages,section))){
+      modal();(section==="knowledge"?library:newArticle).current?.click()
+    }else if (["profile","templates","tasks"].includes(section)||section==="task"&&chat||lead&&(["team","categories","stats","aiSettings","create"].includes(section)||["assign","tag"].includes(section)&&chat||Object.hasOwn(pages,section))){
       modal(section)
-    }else return
+      if(section==="aiSettings" && typeof prompt==="string")stagePrompt(prompt)
+    }
   }
   function focusSearch(){screen('list');drawer(false);setTimeout(()=>find.current?.focus(),50)}
 
@@ -330,7 +338,7 @@ export default function Manager({me}){
         <div className="mx-hello"><strong>{now<6?'Доброй ночи':now<12?'Доброе утро':now<18?'Добрый день':'Добрый вечер'}, {me.username} 👋</strong>
         {lead?<small>Новых обращений: {stats?.counts.new??'…'} · В работе: {stats?.counts.in_progress??'…'}</small>:<small>Свободные и мои обращения</small>}</div>
         {lead&&<button className="add-agent" onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}
-        {lead&&<Knowledge request={api} trigger={library}/>}
+        {lead&&<Knowledge request={api} trigger={library} newTrigger={newArticle}/>}
         <Button icon={Search} label="Поиск по обращениям" onClick={focusSearch}/>
         <button className="mx-icon" aria-label="Уведомления" title="Непрочитанные" onClick={()=>narrow({unread:filter.unread?0:1},true)}><Bell/>{!!list?.unread&&<em>{list.unread}</em>}</button>
         <button className="mx-person" onClick={()=>modal('profile')}><Avatar name={me.username}/><span>{me.username}<small>{lead?'Главный менеджер':'Менеджер'}</small></span><ChevronDown/></button>
@@ -412,7 +420,7 @@ export default function Manager({me}){
             </form>}
           </>}
         </section>
-        <div className="mx-info">
+        <div className="mx-info" tabIndex={-1}>
           <section className="mx-box">
             <div className="mx-line"><h2>Информация об обращении</h2><Button label="К диалогу" icon={mobile==='info'?X:Info} onClick={()=>mobile==='info'?screen('chat'):modal('more')}/></div>
             {lead&&chat&&<details><summary>Клиент · история</summary><Control key={id} view="customer" customer={id} jump={key=>{select(key);screen("chat")}}/></details>}
@@ -456,7 +464,8 @@ export default function Manager({me}){
           e.preventDefault()
           const prompt=e.currentTarget.elements.stylePrompt.value
           run(async()=>{await post('/team/settings/',{prompt});modal()})
-        }}><label>Инструкция для ИИ<textarea rows={7} name="stylePrompt" defaultValue={overview.prompt||''} maxLength={2000} placeholder="Обращайся на Вы, отвечай короткими шагами."/></label>
+        }}><label>Инструкция для ИИ<textarea rows={7} name="stylePrompt" key={assistantPrompt===null?"saved":"draft"} defaultValue={assistantPrompt??overview.prompt??""} maxLength={2000} placeholder="Обращайся на Вы, отвечай короткими шагами."/></label>
+        {assistantPrompt!==null&&<p role="status">Черновик Copilot: проверьте текст перед сохранением.</p>}
         <small>Стиль ответов по базе знаний. Правила безопасности, приветствия и передача специалисту остаются неизменными. Не добавляйте персональные данные. Текст отправляется модели Cloudflare.</small>
         <button disabled={busy}>Сохранить</button></form>}
         {panel==='team'&&lead&&<button onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}

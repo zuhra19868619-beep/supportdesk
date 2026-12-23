@@ -439,3 +439,13 @@
 .assistantDock .copilotMascot{pointer-events:none}
 .assistantDock .mascotTouch{position:absolute;z-index:1;inset:0 0 30px;pointer-events:auto;cursor:pointer}
 @media(max-height:570px){.assistantDock .mascotTouch{bottom:19px}}
+
+.assistantDock .assistantChat{isolation:isolate;border:0;border-radius:0;box-shadow:none;background:none;padding:13px 9px 10px}
+.copilotShell{position:absolute;inset:0;display:block;width:100%;height:100%;z-index:-1;overflow:visible;pointer-events:none;
+  filter:drop-shadow(0 4px 10px #8e53df46) drop-shadow(0 15px 23px #060518ce)}
+.assistantDock .assistantChat header{padding:13px 12px 9px}
+.assistantDock .assistantChat form{margin:0 12px 13px}
+.assistantDock .copilotMascot{top:-115px}
+.assistantDock .copilotMascot[data-motion]{z-index:16}
+.assistantDock .copilotMascot[data-motion] .mascotTouch{pointer-events:none}
+@media(max-height:570px){.assistantDock .copilotMascot{top:-59px}.assistantDock .assistantChat{padding-bottom:7px}}

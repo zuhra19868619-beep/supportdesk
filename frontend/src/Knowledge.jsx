@@ -4,7 +4,7 @@ import './knowledge.css'
 
 const empty = { title: '', body: '', published: false }
 
-export default function Knowledge({ request, trigger }) {
+export default function Knowledge({ request, newTrigger, trigger }) {
   const modal = useRef(null)
   const version = useRef(0)
   const [list, setList] = useState({ results: [], count: 0 })
@@ -140,7 +140,7 @@ export default function Knowledge({ request, trigger }) {
   return <>
     <div className="kb-shortcuts">
       <button className="kb-open" ref={trigger} onClick={()=>launch(false)}><BookOpen/>База знаний</button>
-      <button className="kb-add" aria-label="Новая статья" title="Новая статья" onClick={()=>launch(true)}><Plus/>Статья</button>
+      <button ref={newTrigger} className="kb-add" aria-label="Новая статья" title="Новая статья" onClick={()=>launch(true)}><Plus/>Статья</button>
     </div>
     <dialog ref={modal} className="kb" aria-labelledby="kb-title"
       onCancel={e => { e.preventDefault(); back() }}>

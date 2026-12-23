@@ -536,3 +536,36 @@ class Roles(APITestCase):
         self.assertIsNone(ask("Напиши ему: Не пройдёт",ticket=self.ticket.pk)["effect"])
         self.assertEqual(self.client.post(f"/api/chats/{self.ticket.pk}/send/",{"text":"Нельзя"}).status_code,403)
         self.assertFalse(self.ticket.comments.exists())
+
+    def test_copilot_motion_and_prompt_draft_use_safe_effects(self):
+        from .models import DeskCase, Operator
+        from .team import policy
+        self.client.force_authenticate(self.head)
+        config=policy()
+        config.prompt="Старый стиль"
+        config.save(update_fields=["prompt"])
+        def ask(text,ticket=None):
+            reply=self.client.post("/api/control/",dict(op="ask",value=text,ticket=ticket),format="json")
+            self.assertEqual(reply.status_code,200,reply.data)
+            return reply.data
+        for text,mode in (("Спрыгни с окна и побегай","roam"),("Побегай по интерфейсу","roam"),("Вернись на место","dock")):
+            self.assertEqual(ask(text)["effect"],dict(type="mascot_motion",mode=mode))
+        self.assertEqual(ask("Открой настройку искусственного интеллекта")["effect"],dict(type="open_section",section="aiSettings"))
+        result=ask("Открой настройку искусственного интеллекта напиши туда короткий пронт и подтверди")
+        self.assertEqual(result["effect"]["type"],"prepare_prompt")
+        self.assertIn("базу знаний",result["effect"]["text"])
+        exact=ask("Открой настройки ИИ и напиши туда промпт: «Отвечай коротко!»")
+        self.assertEqual(exact["effect"]["text"],"Отвечай коротко!")
+        config.refresh_from_db()
+        self.assertEqual(config.prompt,"Старый стиль")
+        self.assertEqual(ask("Открой новую статью")["effect"]["section"],"newArticle")
+        self.assertIsNone(ask("Открой карточку клиента")["effect"])
+        self.assertEqual(ask("Открой карточку клиента",self.ticket.pk)["effect"]["section"],"chatInfo")
+        self.assertEqual(ask("Что умеешь?")["entries"][-1]["answer"].count("Могу открывать"),1)
+        DeskCase.objects.update_or_create(ticket=self.ticket,defaults={"assignee":self.head})
+        Operator.objects.filter(user=self.op).update(analytics=True)
+        self.client.force_authenticate(User.objects.get(pk=self.op.pk))
+        self.assertEqual(ask("Открой мой профиль")["effect"]["section"],"profile")
+        self.assertIsNone(ask("Открой карточку клиента",self.ticket.pk)["effect"])
+        self.assertIsNone(ask("Напиши короткий промпт")["effect"])
+        self.assertEqual(self.client.post("/api/team/settings/",{"prompt":"Новый"},format="json").status_code,403)

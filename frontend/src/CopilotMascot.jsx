@@ -1,10 +1,12 @@
 import {useEffect,useRef} from "react"
+import useMascotTravel from "./useMascotTravel"
 import {AmbientLight,Color,DirectionalLight,Group,Mesh,MeshPhysicalMaterial,PerspectiveCamera,Scene,SphereGeometry,SRGBColorSpace,ACESFilmicToneMapping,Vector3,QuadraticBezierCurve3,TubeGeometry,WebGLRenderer} from "three"
 
 const palette={skin:0xe0dbfb,body:0x7666bd,pupil:0x171431,glint:0xfff7ef,cheek:0xdb9bdf}
-export default function CopilotMascot({mood}){
+export default function CopilotMascot({mood,roaming}){
   const el=useRef(null), mode=useRef(mood)
-  useEffect(()=>{mode.current=mood},[mood])
+  useMascotTravel(el,roaming)
+  useEffect(()=>{mode.current=roaming?"run":mood},[mood,roaming])
   useEffect(()=>{
     const host=el.current
     const reduced=matchMedia("(prefers-reduced-motion: reduce)")
@@ -31,8 +33,7 @@ export default function CopilotMascot({mood}){
     }
     const actor=new Group();scene.add(actor)
     orb(actor,"body",0,-.53,-.29,.61,.57,.42)
-    orb(actor,"body",-.30,-.99,-.02,.29,.24,.43)
-    orb(actor,"body",.30,-.99,-.02,.29,.24,.43)
+    const feet=[-.30,.30].map(x=>orb(actor,"body",x,-.99,-.02,.29,.24,.43))
     const head=new Group();head.position.set(0,.33,.05);actor.add(head)
     orb(head,"skin",0,.29,0,1.04,.93,.81)
     const eyes=[-.42,.42].map((x,i)=>{
@@ -73,6 +74,7 @@ export default function CopilotMascot({mood}){
       if(prev!==mode.current){prev=mode.current;entered=now}
       const phase=(now-entered)/1000
       const thinking=prev==="thinking", happy=prev==="success"
+      const running=reduced.matches?false:prev==="run"
       const waving=(prev==="hello"&&phase<1.6)||prev==="bye"
       const wave=waving&&!reduced.matches?Math.sin(Math.min(1,phase*3)*Math.PI/2):0
       const nod=happy&&phase<1.2&&!reduced.matches?Math.sin(phase*12)*Math.sin(phase/1.2*Math.PI)*.14:0
@@ -90,8 +92,10 @@ export default function CopilotMascot({mood}){
       const cycle=(t+.7)%4.9
       const blink=cycle>4.76?Math.max(.075,1-Math.sin((cycle-4.76)/.14*Math.PI)) : 1
       eyes.forEach((eye,i)=>{eye.scale.y=i===0&&trick===1&&playing?Math.max(.075,1-jiggle*1.42):blink})
-      arms[0].rotation.x=-1.03;arms[0].rotation.z=.14
-      arms[1].rotation.x=-1.03+wave*.81;arms[1].rotation.z=-.14+wave*(2.60+.30*Math.sin(phase*14))
+      const stride=running?Math.sin(t*21):0
+      feet.forEach((foot,i)=>{const part=i?stride:-stride;foot.position.y=-.99+Math.max(0,part)*.20;foot.position.z=part*.22})
+      arms[0].rotation.x=-1.03+stride*.45;arms[0].rotation.z=.14+Math.abs(stride)*.12
+      arms[1].rotation.x=-1.03+wave*.81-stride*.45;arms[1].rotation.z=-.14+wave*(2.60+.30*Math.sin(phase*14))
       renderer.render(scene,camera)
       if(reduced.matches)start=0
     }
@@ -101,5 +105,5 @@ export default function CopilotMascot({mood}){
       renderer.domElement.remove();geo.dispose();mouth.dispose();Object.values(mats).forEach(m=>m.dispose());renderer.dispose();renderer.forceContextLoss()
     }
   },[])
-  return <div ref={el} className={"copilotMascot mood-"+mood} role="button" tabIndex={0} aria-label="Поиграть с персонажем"><span className="copilotFace"><i/><i/><b/></span><span className="mascotTouch" aria-hidden="true"/></div>
+  return <div ref={el} className={"copilotMascot mood-"+mood} role="button" tabIndex={roaming?-1:0} aria-hidden={roaming||undefined} aria-label="Поиграть с персонажем"><span className="copilotFace"><i/><i/><b/></span><span className="mascotTouch" aria-hidden="true"/></div>
 }

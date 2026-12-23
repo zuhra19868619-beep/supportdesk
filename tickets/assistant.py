@@ -22,7 +22,17 @@ SECTION_NAMES = {
     "team": ("команда", "команду", "менеджеры", "менеджеров"),
     "categories": ("категории", "категории обращений"),
     "stats": ("аналитика", "аналитику", "статистика", "статистику"),
-    "aiSettings": ("настройки ии", "настройки агента"),
+    "aiSettings": ("настройки ИИ", "настройку ИИ", "настройки агента", "настройки искусственного интеллекта", "настройку искусственного интеллекта"),
+    "profile": ("профиль", "мой профиль", "мой аккаунт"),
+    "search": ("поиск", "поиск по обращениям"),
+    "newArticle": ("новая статья", "новую статью", "создание статьи"),
+    "create": ("форму создания менеджера", "создание менеджера", "приглашение сотрудника"),
+    "chatInfo": ("карточку обращения", "карточка клиента", "карточку клиента", "информацию об обращении", "сведения о чате"),
+    "chatActions": ("действия чата", "действия обращения", "меню чата"),
+    "assign": ("назначение менеджера", "переназначение", "форму назначения менеджера"),
+    "task": ("новую задачу", "форму новой задачи", "создание задачи"),
+    "tag": ("добавление тега", "форму добавления тега"),
+
     "monitor": ("мониторинг",),
     "incidents": ("инциденты",),
     "quality": ("контроль качества", "качество"),
@@ -117,9 +127,31 @@ def prepare_message(rows,body):
                 effect=dict(type="prepare_send",targets=targets,text=body,pick=len(rows)>1))
 
 
+WANDER = re.compile(r"(?:спрыгни(?:\s+с\s+(?:окна|чата|панели))?(?:\s+и\s+(?:побегай|погуляй))?|(?:побегай|погуляй)(?:\s+по\s+(?:экрану|интерфейсу))?|прогуляйся(?:\s+по\s+экрану)?)",re.I)
+COME_BACK = re.compile(r"(?:вернись|возвращайся)(?:\s+(?:на\s+место|назад|обратно|домой|в\s+угол|на\s+панель))?|на\s+место",re.I)
+HELP = re.compile(r"(?:что (?:ты )?умеешь|покажи команды|какие команды|помощь)",re.I)
+PROMPT_SETTING = r"настройк(?:у|и|ах)\s+(?:ии|искусственного интеллекта|агента)"
+PROMPT_OPEN = r"(?:(?:открой|покажи)\s+"+PROMPT_SETTING+r"\s*[,;]?\s*(?:и\s+)?)?"
+PROMPT_WRITE = re.compile(PROMPT_OPEN+r"(?:напиши|подготовь|установи|заполни)(?:\s+туда)?\s+(?:(?:короткий|краткий)\s+)?(?:промпт|пронт|инструкцию)\s*:\s*(.+)",re.I)
+PROMPT_EXAMPLE = re.compile(PROMPT_OPEN+r"(?:напиши|подготовь|заполни|вставь)(?:\s+туда)?\s+(?:короткий|краткий)\s+(?:промпт|пронт|инструкцию)(?:\s+(?:и\s+)?(?:подтверди|сохрани))?",re.I)
+SHORT_PROMPT = "Отвечай на языке клиента, коротко и вежливо. Используй только базу знаний, не выдумывай детали. Если ответа нет, предложи помощь менеджера."
+STAFF_SECTIONS = {"all","mine","templates","tasks","profile","search","chatInfo","chatActions","task"}
+CHAT_SECTIONS = {"chatInfo","chatActions","assign","task","tag"}
+
+
+def prompt_draft(text):
+    if match:=PROMPT_WRITE.fullmatch(text):
+        return send_text(match[1]).strip()
+    if PROMPT_EXAMPLE.fullmatch(text.rstrip(".?!")):
+        return SHORT_PROMPT
+    return None
+
+
 def quick_request(question):
     text=command_text(question)
-    return (HELLO.fullmatch(text) or THANKS.fullmatch(text) or FOLLOWUP.fullmatch(text)
+    plain=text.rstrip(".?!").strip()
+    return (WANDER.fullmatch(plain) or COME_BACK.fullmatch(plain) or HELP.fullmatch(plain)
+            or prompt_draft(text) is not None or HELLO.fullmatch(text) or THANKS.fullmatch(text) or FOLLOWUP.fullmatch(text)
             or TOGGLE.fullmatch(text) or NAV.fullmatch(text) or SECTION.fullmatch(text) or SEND.fullmatch(text) or re.fullmatch(r"(?:(?:ну|а)\s+)?как дела[?! .]*",text,re.I))
 
 
@@ -127,6 +159,23 @@ def chat_command(user, question, current_ticket=None):
     # Only the actual message can authorize a command. Classifier output cannot.
     text=command_text(question)
     plain=text.rstrip(".?!").strip()
+    if WANDER.fullmatch(plain):
+        return dict(answer="Вжух! Побегаю по экрану 🐾 Скажи «Вернись на место», и я запрыгну обратно.",
+                    effect=dict(type="mascot_motion",mode="roam"))
+    if COME_BACK.fullmatch(plain):
+        return dict(answer="Возвращаюсь на бортик 👋",effect=dict(type="mascot_motion",mode="dock"))
+    if HELP.fullmatch(plain):
+        examples="«Открой мой профиль», «Открой карточку клиента», «Открой задачи», «Побегай по экрану»."
+        if chief(user):
+            examples+=" «Открой новую статью», «Открой настройки ИИ и напиши короткий промпт», «Открой мониторинг»."
+        return dict(answer="Могу открывать доступные разделы, искать диалоги, отвечать по данным и готовить действия для подтверждения. Например: "+examples)
+    if (draft:=prompt_draft(text)) is not None:
+        if not chief(user):
+            return dict(answer="Менять инструкцию ИИ может только главный менеджер.")
+        if not draft:
+            return dict(answer="Укажите текст инструкции после двоеточия.")
+        return dict(answer="Заполнил черновик инструкции. Проверьте его и нажмите «Сохранить» в настройках ИИ. Пока ничего не изменилось.",
+                    effect=dict(type="prepare_prompt",text=draft))
     if HELLO.fullmatch(text):
         return dict(answer="Привет! 👋 Очередь за тебя не разгребу, но посчитаю, подскажу и открою нужный чат.")
     if re.fullmatch(r"(?:(?:ну|а)\s+)?как дела[?! .]*",text,re.I):
@@ -159,10 +208,12 @@ def chat_command(user, question, current_ticket=None):
         return prepare_message(rows,send_text(body))
     if (section:=SECTION.fullmatch(plain)):
         name=section[1].casefold().strip()
-        place=next((key for key,names in SECTION_NAMES.items() if name in names),None)
+        place=next((key for key,names in SECTION_NAMES.items() if any(name==alias.casefold() for alias in names)),None)
         if place:
-            if place not in {"all","mine","templates","tasks"} and not chief(user):
+            if place not in STAFF_SECTIONS and not chief(user):
                 return dict(answer="У вашей роли нет доступа к этому разделу.")
+            if place in CHAT_SECTIONS and (not current_ticket or not visible(user).filter(pk=current_ticket).exists()):
+                return dict(answer="Сначала откройте доступное обращение по имени клиента или номеру.")
             return dict(answer="Открываю: "+SECTION_NAMES[place][0]+".",effect=dict(type="open_section",section=place))
     if not (match:=NAV.fullmatch(plain)):
         return None

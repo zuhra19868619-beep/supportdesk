@@ -1,6 +1,7 @@
 import {lazy,Suspense,useEffect,useRef,useState} from "react"
 import {Minus,Send,Sparkles,Volume2,VolumeX} from "lucide-react"
 import {api,post} from "./api"
+import CopilotShell from "./CopilotShell"
 
 const Mascot=lazy(()=>import("./CopilotMascot"))
 function greet(message){
@@ -14,6 +15,7 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
   const [chat,setChat]=useState(null),[draft,type]=useState(""),[busy,lock]=useState(false),[error,warn]=useState("")
   const [pending,setPending]=useState(""),[outbox,prepare]=useState(null),[outcome,report]=useState("")
   const sending=useRef(false)
+  const [roaming,wander]=useState(false)
   const [mood,pose]=useState("hello"),[sound,enableSound]=useState(()=>localStorage.getItem("supportdesk-copilot-sound")==="on")
   const feed=useRef(null), timeout=useRef(null)
   const soundRef=useRef(sound)
@@ -56,6 +58,8 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
         prepare({...plan,target})
         if(target)onOpen(target.id)
       }
+      if(result.effect?.type==="mascot_motion")wander(result.effect.mode==="roam")
+      if(result.effect?.type==="prepare_prompt")onNavigate("aiSettings",{prompt:result.effect.text})
       if(result.effect?.type==="open_section")onNavigate(result.effect.section)
       if(result.effect?.type==="open_ticket")onOpen(result.effect.id)
       if(result.effect?.type==="auto_replies")onRefresh()
@@ -75,9 +79,10 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
     finally{sending.current=false;lock(false)}
   }
   return <section className={"assistantChat"+(mood==="bye"?" copilotBye":"")} aria-label="ИИ-помощник менеджера">
-    <Suspense fallback={<div className="copilotMascot" aria-hidden="true"><span className="copilotFace"><i/><i/><b/></span></div>}><Mascot mood={mood}/></Suspense>
+    <CopilotShell/>
+    <Suspense fallback={<div className="copilotMascot" aria-hidden="true"><span className="copilotFace"><i/><i/><b/></span></div>}><Mascot mood={mood} roaming={roaming}/></Suspense>
     <header {...grip} tabIndex={0} aria-label="Переместить помощника" title="Перетащите за заголовок или используйте стрелки"><span className="copilotMark"><Sparkles size={20}/></span><div className="copilotTitle"><h1>SupportDesk Copilot</h1>
-      <small className={busy?"copilotWorking":""}>{busy?"Обдумываю ответ…":"Готов к работе"}</small></div>
+      <small className={busy?"copilotWorking":""}>{busy?"Обдумываю ответ…":roaming?"На прогулке":"Готов к работе"}</small></div>
       <button type="button" aria-pressed={sound} aria-label={sound?"Выключить звук помощника":"Включить звук помощника"} onClick={toggleSound}>{sound?<Volume2 size={16}/>:<VolumeX size={16}/>}</button>
       <button type="button" aria-label="Свернуть помощника" onClick={minimize}><Minus size={18}/></button>
     </header>
