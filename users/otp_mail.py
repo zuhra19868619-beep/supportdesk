@@ -23,6 +23,6 @@ def send_code(request,user,address,code,when):
       <p>Никому не сообщайте код. Если это не вы, не вводите его и сообщите администратору.</p>
     </div></body></html>"""
     result=requests.post("https://api.resend.com/emails",headers={"Authorization":"Bearer "+os.environ["RESEND_API_KEY"]},
-        json={"from":os.environ["RESEND_FROM"],"to":[address],"subject":"SupportDesk — код подтверждения","text":text,"html":html},timeout=(3,7),allow_redirects=False)
+        json={"from":os.environ["RESEND_FROM"],"to":[address.strip().casefold()],"subject":"SupportDesk — код подтверждения","text":text,"html":html},timeout=(3,7),allow_redirects=False)
     if not 200<=result.status_code<300:
         raise requests.RequestException("Mail not accepted")

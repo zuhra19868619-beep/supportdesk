@@ -198,6 +198,19 @@ class StaffOtpTests(APITestCase):
         self.assertIn("password_limited", self.kinds())
 
 
+class MailPayloadTests(APITestCase):
+    def test_recipient_is_lowercase_for_resend(self):
+        from types import SimpleNamespace
+        from django.utils import timezone
+        from .otp_mail import send_code
+        request = SimpleNamespace(META={})
+        user = SimpleNamespace(get_full_name=lambda: "Lead", username="lead")
+        with mail_env(), patch("users.otp_mail.requests.post") as post:
+            post.return_value.status_code = 200
+            send_code(request, user, SUPER_MANAGER_OTP_EMAIL, "123456", timezone.now())
+        self.assertEqual(post.call_args.kwargs["json"]["to"], [SUPER_MANAGER_OTP_EMAIL.lower()])
+
+
 class StaffAdministrationTests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username="lead", role="manager")
