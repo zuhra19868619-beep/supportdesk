@@ -5,9 +5,10 @@ from django.core.cache import cache
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from users.models import ManagerCode, User
+from users.models import StaffSecurity, User
+from users.testing import otp_login, sent_code, start_otp
 from tickets.ai_service import NO_ANSWER, generate_ai_response
-from tickets.models import Article
+from tickets.models import Article, Policy
 from tickets.retrieval import retrieve
 
 
@@ -16,6 +17,7 @@ class KnowledgeTests(APITestCase):
         cache.clear()
         self.login = {'username': 'operator', 'password': 'only-for-tests'}
         self.manager = User.objects.create_user(**self.login, role='manager')
+        Policy.objects.create(pk=1, chief=self.manager)
 
     def post(self, url, data, status=200):
         response = self.client.post('/api/' + url + '/', data, format='json')
@@ -26,27 +28,29 @@ class KnowledgeTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + tokens['access'])
 
     def setup_code(self):
-        return self.post('token', dict(self.login, manager_code='19023842', confirm_code='19023842'))
+        return otp_login(self.client, self.login['username'], self.login['password'])
 
     def test_manager_login(self):
-        self.assertEqual(self.post('token', self.login), {'challenge': 'setup'})
-        self.post('token', dict(self.login, manager_code='19023842'), 400)
-        self.assertFalse(ManagerCode.objects.exists())
-        self.setup_code()
-        self.assertNotEqual(ManagerCode.objects.get().encoded, '19023842')
-        self.assertEqual(self.post('token', self.login), {'challenge': 'verify'})
-        self.post('token', dict(self.login, manager_code='12121212'), 401)
-        pair = self.post('token', dict(self.login, manager_code='19023842'))
+        started, _ = start_otp(self.client, **self.login)
+        self.assertEqual(started.data['challenge'], 'email_otp')
+        self.assertNotIn('access', started.data)
+        StaffSecurity.objects.update(sent_at=None)
+        pair = self.setup_code()
         self.authorize(self.post('token/refresh', {'refresh': pair['refresh']}))
         self.assertEqual(self.client.get('/api/me/').data['role'], 'manager')
-        ManagerCode.objects.all().delete()
+        # Rotating the security epoch revokes every issued staff session.
+        StaffSecurity.objects.filter(user=self.manager).update(epoch='00000000-0000-4000-8000-000000000000')
         self.assertEqual(self.client.get('/api/knowledge/').status_code, 401)
 
     def test_attempt_limit(self):
-        self.setup_code()
-        for _ in range(5):
-            self.post('token', dict(self.login, manager_code='00000001'), 401)
-        self.post('token', dict(self.login, manager_code='00000001'), 429)
+        started, send = start_otp(self.client, **self.login)
+        _, code = sent_code(send)
+        wrong = {'attempt': started.data['attempt'], 'code': '000000' if code != '000000' else '111111'}
+        for _ in range(4):
+            self.assertFalse(self.post('token/otp/verify', wrong, 400)['restart'])
+        self.assertTrue(self.post('token/otp/verify', wrong, 429)['restart'])
+        # The correct code no longer works once attempts are exhausted.
+        self.post('token/otp/verify', dict(wrong, code=code), 401)
 
     def test_legacy_session(self):
         old = RefreshToken.for_user(self.manager)

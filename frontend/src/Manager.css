@@ -449,3 +449,7 @@
 .assistantDock .copilotMascot[data-motion]{z-index:16}
 .assistantDock .copilotMascot[data-motion] .mascotTouch{pointer-events:none}
 @media(max-height:570px){.assistantDock .copilotMascot{top:-59px}.assistantDock .assistantChat{padding-bottom:7px}}
+
+.mx .staffSecurity{display:grid;gap:10px}
+.mx .securityRow{display:grid;gap:6px;padding:12px;background:#30365f;border-radius:12px}
+.mx .securityRow small{color:#dad9f5}

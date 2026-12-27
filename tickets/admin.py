@@ -20,6 +20,7 @@ from django.contrib import admin
 
 @admin.register(Policy)
 class PolicyAdmin(admin.ModelAdmin):
+    readonly_fields=('chief',)
     def has_module_permission(self, request):
         return request.user.is_superuser
 

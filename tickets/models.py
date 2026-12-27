@@ -100,7 +100,7 @@ class Policy(models.Model):
     targets = models.JSONField(default=list,blank=True)
     disabled_features = models.JSONField(default=list,blank=True)
     prompt = models.TextField(blank=True, default='')
-    chief = models.OneToOneField('users.User',null=True,blank=True,on_delete=models.SET_NULL,
+    chief = models.OneToOneField('users.User',null=True,blank=True,editable=False,on_delete=models.PROTECT,
                                  limit_choices_to={'role':'manager','operator__isnull':True})
     enabled = models.BooleanField(default=True)
 

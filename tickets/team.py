@@ -1,7 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError as PasswordError
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
@@ -16,11 +14,7 @@ User = get_user_model()
 
 
 def policy():
-    current = Policy.objects.filter(pk=1).first()
-    if current:
-        return current
-    legacy = list(User.objects.filter(role='manager',operator__isnull=True).values_list('pk',flat=True)[:2])
-    return Policy.objects.get_or_create(pk=1, defaults={'chief_id':legacy[0] if len(legacy)==1 else None})[0]
+    return Policy.objects.get_or_create(pk=1)[0]
 
 
 def chief(user):
@@ -72,20 +66,8 @@ class TeamSettings(APIView):
             enabled=serializers.BooleanField().run_validation(request.data['enabled'])
             set_auto_replies(config,enabled)
             return Response({'enabled':config.enabled})
-        email=serializers.EmailField(max_length=150).run_validation(request.data.get('email')).lower()
-        password=serializers.CharField(min_length=10,max_length=128,trim_whitespace=False).run_validation(request.data.get('password'))
-        if User.objects.filter(Q(username__iexact=email)|Q(email__iexact=email)).exists():
-            raise ValidationError({'detail':'Этот адрес уже занят.'})
-        try:
-            validate_password(password,User(username=email,email=email))
-        except PasswordError as exc:
-            raise ValidationError({'detail':' '.join(exc.messages)})
-        try:
-            user=User.objects.create_user(username=email,email=email,password=password,role='manager')
-        except IntegrityError:
-            raise ValidationError({'detail':'Этот адрес уже занят.'})
-        Operator.objects.create(user=user)
-        return Response({'id':user.pk,'email':user.email},status=201)
+        from users.staff_admin import create_employee
+        return create_employee(request)
 
 
 class Claim(APIView):

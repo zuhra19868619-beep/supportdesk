@@ -22,7 +22,7 @@ ALLOWED_HOSTS = ["supportdesk-9ndm.onrender.com"]
 
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'users.admin_config.SupportDeskAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',

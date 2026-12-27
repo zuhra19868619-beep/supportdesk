@@ -34,7 +34,7 @@ async function renew() {
 }
 
 export async function api(path, options = {}) {
-  const open = ['/register/', '/token/'].includes(path)
+  const open = path==='/register/' || path.startsWith('/token/')
   const access = open ? null : storage.getItem('access')
   const run = token => fetch('/api' + path, {
     ...options, headers: {'Content-Type': 'application/json', ...(token && {Authorization:'Bearer ' + token})},
@@ -51,8 +51,8 @@ export async function api(path, options = {}) {
     if (res.status === 401) return leave()
   }
   const data = await res.json().catch(() => ({}))
-  if (res.status === 429) throw Error('Слишком много запросов. Повторите чуть позже.')
-  if (!res.ok) throw Object.assign(Error(data.detail || Object.values(data).flat().join(' ') || 'Запрос не выполнен'), {status:res.status})
+  if (res.status === 429 && !open) throw Error('Слишком много запросов. Повторите чуть позже.')
+  if (!res.ok) throw Object.assign(Error(data.detail || Object.values(data).flat().join(' ') || 'Запрос не выполнен'), {status:res.status,restart:data.restart===true,retryAfter:Number(data.retry_after||res.headers.get('Retry-After'))||0})
   return data
 }
 

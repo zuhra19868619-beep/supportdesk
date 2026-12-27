@@ -1,14 +1,16 @@
 from rest_framework.test import APITestCase
 from users.models import User
+from users.testing import otp_login
 from .models import Category, Ticket, Policy
 
 
 class Roles(APITestCase):
     def setUp(self):
         self.head=User.objects.create_user(username='head',role='manager')
+        Policy.objects.create(pk=1,chief=self.head)
         self.client.force_authenticate(self.head)
         self.url='/api/team/settings/'
-        self.data={'email':'operator@example.org','password':'Test-only-1234-xx'}
+        self.data={'name':'Оператор','username':'operator','email':'operator@example.org','password':'Test-only-1234-xx'}
         r=self.client.post(self.url,self.data)
         self.assertEqual(r.status_code,201,r.content)
         self.op=User.objects.get(pk=r.data['id'])
@@ -19,8 +21,8 @@ class Roles(APITestCase):
 
     def test_role(self):
         self.client.force_authenticate(None)
-        r=self.client.post('/api/token/',{'username':self.data['email'].upper(),'password':self.data['password']})
-        self.client.credentials(HTTP_AUTHORIZATION='Bearer '+r.data['access'])
+        pair=otp_login(self.client,self.data['email'].upper(),self.data['password'])
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer '+pair['access'])
         self.assertFalse(self.client.get('/api/me/').data['chief'])
         self.assertEqual(self.client.post(self.url,self.data).status_code,403)
         self.assertEqual(self.client.post(self.url,{'enabled':False}).status_code,403)

@@ -1,4 +1,5 @@
 import AssistantChat from "./AssistantChat"
+import StaffSecurityPanel from "./StaffSecurityPanel"
 import useCopilotPosition from "./useCopilotPosition"
 import DraftTools from "./DraftTools"; import Recorder from "./Recorder"
 import {useCallback, useEffect, useRef, useState} from 'react'
@@ -23,7 +24,7 @@ import {warning,draftTone} from "./warning"
 import Control from "./Control"
 import Demo from "./Demo"
 const pages={workforce:"Смены и распределение",grants:"Права аналитика",reviews:"Проверки диалогов",demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",usage:"Использование ИИ",audit:"Журнал действий"}
-const sections={...pages,aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',reports:'ИИ-помощник менеджера',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
+const sections={...pages,securityJournal:'Журнал безопасности',staffSecurity:'Почта сотрудников',aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',reports:'ИИ-помощник менеджера',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
 const initial={mine:0,unread:0,status:'',category:'',agent:'',q:'',old:0,page:1}
 const day=v=>new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'})
 const time=v=>new Date(v).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})
@@ -193,7 +194,7 @@ export default function Manager({me}){
     run(async()=>{
       await post('/team/settings/',values)
       modal('team')
-      info('Менеджер создан. Вход по e-mail и паролю.')
+      info('Менеджер создан. При первом входе потребуется код из письма.')
     })
   }
   function setAI(){
@@ -333,7 +334,7 @@ export default function Manager({me}){
         {lead&&<button className="mx-nav" onClick={()=>{drawer(false);library.current?.click()}}><BookOpen/>База знаний</button>}
       {lead&&<button className="mx-nav" onClick={()=>modal('aiSettings')}><Sparkles/>Настройки ИИ</button>}
       {lead&&overview&&<button className="mx-nav" role="switch" aria-checked={overview.enabled} disabled={busy} onClick={setAI}><Sparkles/>ИИ · Автоответы <em className="aiPill">{overview.enabled?"Вкл":"Выкл"}</em></button>}
-      {lead&&<details><summary className="mx-nav">Управление</summary>{Object.entries(pages).map(([k,title])=><button className="mx-nav" key={k} onClick={()=>modal(k)}>{title}</button>)}</details>}
+      {lead&&<details><summary className="mx-nav">Управление</summary><button className="mx-nav" onClick={()=>modal("securityJournal")}>Журнал безопасности</button>{Object.entries(pages).map(([k,title])=><button className="mx-nav" key={k} onClick={()=>modal(k)}>{title}</button>)}</details>}
       <div className="mx-art"/>
     </nav>
     <main className="mx-main">
@@ -475,9 +476,13 @@ export default function Manager({me}){
         {assistantPrompt!==null&&<p role="status">Черновик Copilot: проверьте текст перед сохранением.</p>}
         <small>Стиль ответов по базе знаний. Правила безопасности, приветствия и передача специалисту остаются неизменными. Не добавляйте персональные данные. Текст отправляется модели Cloudflare.</small>
         <button disabled={busy}>Сохранить</button></form>}
+        {lead&&['staffSecurity','securityJournal'].includes(panel)&&<StaffSecurityPanel key={panel} journal={panel==='securityJournal'}/>}
+        {panel==='team'&&lead&&<button onClick={()=>modal('staffSecurity')}>Почта сотрудников</button>}
         {panel==='team'&&lead&&<button onClick={()=>modal('create')}><UserRoundPlus/>Создать менеджера</button>}
         {panel==='create'&&lead&&<form onSubmit={createManager}>
-          <label>E-mail сотрудника<input type="email" name="email" autoComplete="off" maxLength={150} required/></label>
+          <label>Имя сотрудника<input name="name" maxLength={150} required/></label>
+          <label>Логин<input name="username" autoComplete="off" maxLength={150} required/></label>
+          <label>Электронная почта<input type="email" name="email" autoComplete="off" maxLength={254} required/></label>
           <label>Пароль<input type="password" name="password" minLength={10} maxLength={128} autoComplete="new-password" placeholder="Не менее 10 символов" required/></label>
           <small>Сотрудник сможет брать обращения, но не создавать менеджеров и не менять настройки ИИ.</small>
           <button disabled={busy}>Создать</button>

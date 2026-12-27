@@ -60,6 +60,6 @@ class CurrentUserView(APIView):
         return Response({
             'id': request.user.id,
             'username': request.user.username,
-            'email': request.user.email,
+            'email': request.user.email if request.user.role!='manager' else None,
             'role': request.user.role, 'chief':chief(request.user), 'analytics':getattr(getattr(request.user,'operator',None),'analytics',False),
         })

@@ -2,8 +2,15 @@ from django.urls import path
 from .views import RegisterView, CurrentUserView
 
 from . import identity
+from .otp import VerifyCode, ResendCode
+from .staff_admin import SecurityJournal, StaffDirectory
 
 urlpatterns = [
+    path('staff/security/', StaffDirectory.as_view()),
+    path('staff/security/<int:pk>/', StaffDirectory.as_view(http_method_names=['patch'])),
+    path('staff/security-events/', SecurityJournal.as_view()),
+    path('token/otp/verify/', VerifyCode.as_view()),
+    path('token/otp/resend/', ResendCode.as_view()),
     path('signin/options/', identity.options),
     path('signin/exchange/', identity.exchange),
     path('signin/<str:provider>/start/', identity.start),

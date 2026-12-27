@@ -1,22 +1,18 @@
 import os
 import secrets
-from datetime import timedelta
 from urllib.parse import urlencode
 
 import jwt
 import requests
-from django.contrib.auth.hashers import make_password, check_password
 from django.core.signing import BadSignature
 from django.db import transaction, IntegrityError
 from django.http import JsonResponse, Http404
 from django.shortcuts import redirect
-from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
-from rest_framework.exceptions import AuthenticationFailed, Throttled, APIException
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import User, ManagerCode, MailChallenge, CustomerIdentity
+from .models import User, CustomerIdentity
 
 SITE = 'https://supportdesk-9ndm.onrender.com'
 PROVIDERS = {
@@ -27,39 +23,6 @@ PROVIDERS = {
               'https://appleid.apple.com/auth/token',
               'https://appleid.apple.com/auth/keys', 'https://appleid.apple.com'),
 }
-
-
-def mail_login(user, code):
-    target = os.environ['CHIEF_OTP_EMAIL']
-    if not code:
-        with transaction.atomic():
-            User.objects.select_for_update().get(pk=user.pk)
-            old = MailChallenge.objects.filter(user=user).first()
-            if old and old.created > now()-timedelta(seconds=60):
-                raise Throttled(detail='Подождите минуту перед повторной отправкой.')
-            value = f'{secrets.randbelow(100000000):08d}'
-            row, _ = MailChallenge.objects.update_or_create(user=user, defaults={
-                'encoded': make_password(value), 'created': now(), 'attempts': 0})
-        try:
-            requests.post('https://api.resend.com/emails', timeout=10,
-                headers={'Authorization': 'Bearer '+os.environ['RESEND_API_KEY']},
-                json={'from': os.environ['RESEND_FROM'], 'to': [target],
-                      'subject': 'Вход в SupportDesk',
-                      'text': f'Ваш код: {value}. Действует 5 минут. Никому его не сообщайте.'}
-            ).raise_for_status()
-        except (KeyError, requests.RequestException):
-            MailChallenge.objects.filter(pk=row.pk, encoded=row.encoded).delete()
-            raise APIException('Не удалось отправить код. Проверьте настройки почты.')
-        return None
-    with transaction.atomic():
-        row = MailChallenge.objects.select_for_update().filter(user=user).first()
-        if row and row.created > now()-timedelta(minutes=5) and row.attempts < 5:
-            if check_password(code, row.encoded):
-                row.delete()
-                return ManagerCode.objects.get_or_create(user=user, defaults={'encoded': make_password(None)})[0]
-            row.attempts += 1
-            row.save(update_fields=['attempts'])
-    raise AuthenticationFailed('Неверный или просроченный код. Запросите новый код через «Назад».')
 
 
 def keys(provider):

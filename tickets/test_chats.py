@@ -3,13 +3,14 @@ from rest_framework.test import APITestCase
 from django.core.cache import cache
 from users.models import User
 from rest_framework_simplejwt.tokens import RefreshToken
-from .models import Ticket, Comment
+from .models import Ticket, Comment, Policy
 
 
 class ChatTests(APITestCase):
     def setUp(self):
         cache.clear()
         self.agent = User.objects.create_user(username='agent',role='manager')
+        Policy.objects.create(pk=1,chief=self.agent)
         self.url='/api/chats/'
         self.register('customer')
 

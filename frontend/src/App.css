@@ -169,3 +169,11 @@ article.mine{justify-content:flex-end}
 .voiceBubble .voiceDecode{align-self:flex-start;width:27px;height:27px;border-radius:9px;color:#edf6ff;background:#ffffff23}
 .voiceBubble button:disabled{opacity:.5;cursor:default}
 .voiceBubble .voiceTranscript{margin:7px 1px 0;padding-top:7px;border-top:1px solid #dcecff40;color:#fff;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.otpCard{animation:otpEntry .28s ease both}
+.otpDigits{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.auth .otpDigits input{width:100%;min-width:0;padding:8px 1px;height:54px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums;font-size:24px;border:1px solid #8d80c5;border-radius:11px}
+.otpClock{text-align:center;font-variant-numeric:tabular-nums}
+.otpCard button.text{width:100%}
+@keyframes otpEntry{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.otpCard{animation:none}}

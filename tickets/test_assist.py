@@ -4,7 +4,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from users.models import User
-from .models import Category, Ticket, Article, TeamEntry
+from .models import Category, Ticket, Article, TeamEntry, Policy
 from .chats import finish_reply, schedule, HANDOFF
 from .ai_service import NO_ANSWER
 
@@ -14,6 +14,7 @@ class AssistTests(APITestCase):
         cache.clear()
         self.person = User.objects.create_user(username='client')
         self.agent = User.objects.create_user(username='manager', role='manager')
+        Policy.objects.create(pk=1, chief=self.agent)
         self.ticket = Ticket.objects.create(author=self.person, title='Тариф', description='Цена',
                                             ai_enabled=True,category=Category.objects.create(name='FAQ'))
         self.q = self.ticket.comments.create(author=self.person, text='Сколько это стоит?',

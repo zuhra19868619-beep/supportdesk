@@ -1,23 +1,20 @@
 from django.contrib import admin
-from users.models import User
 from django.contrib.auth.admin import UserAdmin
+
+from .models import User
+
 
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
-    fieldsets = UserAdmin.fieldsets + (
-        ('Дополнительная информация', {'fields': ('role',)}),
-    )
+    # Manager identities (including the pinned owner) are managed only in CRM.
+    def get_queryset(self, request):
+        return super().get_queryset(request).exclude(role="manager")
 
-from .models import ManagerCode
-
-
-@admin.register(ManagerCode)
-class ManagerCodeAdmin(admin.ModelAdmin):
-    list_display = ('user',)
-    actions = None
-
-    def has_add_permission(self, request):
-        return False
+    def has_view_permission(self, request, obj=None):
+        return (obj is None or obj.role!="manager") and super().has_view_permission(request,obj)
 
     def has_change_permission(self, request, obj=None):
-        return False
+        return (obj is None or obj.role!="manager") and super().has_change_permission(request,obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return (obj is None or obj.role!="manager") and super().has_delete_permission(request,obj)

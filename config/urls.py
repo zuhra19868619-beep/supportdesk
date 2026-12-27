@@ -7,8 +7,7 @@ from django.http import FileResponse, Http404
 from django.views.decorators.cache import never_cache
 from django.urls import path, include
 
-from rest_framework_simplejwt.views import TokenRefreshView
-from users.token_serializers import CustomTokenObtainPairView
+from users.token_serializers import CustomTokenObtainPairView, StaffAwareRefreshView
 
 
 @never_cache
@@ -31,7 +30,7 @@ urlpatterns = [
     path("api/", include("users.urls")),
 
     path("api/token/", CustomTokenObtainPairView.as_view(), name="token_obtain_pair"),
-    path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("api/token/refresh/", StaffAwareRefreshView.as_view(), name="token_refresh"),
 
     path("admin/", admin.site.urls),
 ]
