@@ -64,7 +64,7 @@ export default function GoogleButton({clientId,disabled,onError,onBusy}) {
       })
       box.current.replaceChildren()
       google.accounts.id.renderButton(box.current,{
-        type:'standard', theme:'filled_black', size:'large', text:'continue_with',
+        type:'standard', theme:'outline', size:'large', text:'continue_with',
         shape:'pill', logo_alignment:'left', locale:'ru',
         width: Math.min(400,Math.max(220,Math.floor(box.current.parentElement.clientWidth))),
       })
