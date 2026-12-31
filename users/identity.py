@@ -12,13 +12,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from rest_framework_simplejwt.tokens import RefreshToken
+from .google_auth import client_id as google_client_id
 from .models import User, CustomerIdentity
 
 SITE = 'https://supportdesk-9ndm.onrender.com'
 PROVIDERS = {
-    'google': ('https://accounts.google.com/o/oauth2/v2/auth',
-               'https://oauth2.googleapis.com/token',
-               'https://www.googleapis.com/oauth2/v3/certs', 'https://accounts.google.com'),
     'apple': ('https://appleid.apple.com/auth/authorize',
               'https://appleid.apple.com/auth/token',
               'https://appleid.apple.com/auth/keys', 'https://appleid.apple.com'),
@@ -32,7 +30,9 @@ def keys(provider):
 @never_cache
 @require_GET
 def options(request):
-    return JsonResponse({p: all(keys(p)) for p in PROVIDERS})
+    # Google uses Google Identity Services (users/google_auth.py); the client id is public by design.
+    return JsonResponse({'apple': all(keys('apple')), 'google': bool(google_client_id()),
+                         'google_client_id': google_client_id()})
 
 
 def callback_url(p):

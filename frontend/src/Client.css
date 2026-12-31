@@ -25,3 +25,20 @@
 @media(prefers-reduced-motion:reduce){.client .typing{animation:none}}
 
 .providers{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.providers button{flex:1;padding:12px;border:1px solid #8197c580;border-radius:14px;color:inherit;background:transparent}.providers button:disabled{opacity:.65}
+
+/* Google sign-in (Google Identity Services button) */
+.providers .orLine{flex:1 1 100%;display:flex;align-items:center;gap:10px;opacity:.7;font-size:13px}
+.providers .orLine::before,.providers .orLine::after{content:"";flex:1;height:1px;background:currentColor;opacity:.35}
+.providers .googleSlot{flex:1 1 100%;position:relative;min-height:44px;display:flex;justify-content:center;animation:googleIn .35s ease both}
+.providers .googleHost{display:flex;justify-content:center;width:100%;transition:opacity .25s ease,filter .25s ease}
+.providers .googleHost.locked{pointer-events:none;opacity:.45;filter:grayscale(.4)}
+.providers .googleSlot.loading .googleHost{opacity:0}
+.providers .googleLoading{display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;opacity:.85;flex:1 1 100%}
+.providers .googleSlot .googleLoading{position:absolute;inset:0}
+.providers .googleLoading.overlay{background:#1b1740cc;border-radius:999px;backdrop-filter:blur(2px);animation:googleIn .2s ease both}
+.providers .spinner{width:16px;height:16px;border-radius:50%;border:2px solid #ffffff55;border-top-color:currentColor;animation:googleSpin .8s linear infinite}
+.providers .googleFallback{flex:1 1 100%}
+.providers button:not(.googleFallback){flex:1 1 100%}
+@keyframes googleIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes googleSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.providers .googleSlot,.providers .googleLoading.overlay{animation:none}.providers .spinner{animation-duration:2.4s}.providers .googleHost{transition:none}}

@@ -98,6 +98,9 @@ USE_I18N = True
 
 USE_TZ = True
 
+# Google Identity Services opens a sign-in popup that must be able to message back to this page.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
+
 STATIC_URL = '/static/'
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'

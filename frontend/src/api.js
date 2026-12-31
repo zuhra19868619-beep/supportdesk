@@ -34,7 +34,7 @@ async function renew() {
 }
 
 export async function api(path, options = {}) {
-  const open = path==='/register/' || path.startsWith('/token/')
+  const open = path==='/register/' || path.startsWith('/token/') || path.startsWith('/signin/')
   const access = open ? null : storage.getItem('access')
   const run = token => fetch('/api' + path, {
     ...options, headers: {'Content-Type': 'application/json', ...(token && {Authorization:'Bearer ' + token})},

@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {save,post} from './api'
 import {Icon} from './Visual'
 import EmailChallenge from './EmailChallenge'
+import GoogleButton from './GoogleButton'
 
 export default function Auth({theme}) {
   const [register,toggle] = useState(true)
@@ -9,9 +10,9 @@ export default function Auth({theme}) {
   const [error,warn] = useState('')
   const [busy,lock] = useState(false)
 
-  const [options,setOptions] = useState({})
+  const [options,setOptions] = useState(null)
   useEffect(()=>{
-    fetch('/api/signin/options/').then(r=>r.json()).then(setOptions).catch(()=>{})
+    fetch('/api/signin/options/').then(r=>r.json()).then(setOptions).catch(()=>setOptions({}))
     const state = new URLSearchParams(location.search).get('signin')
     if(!state)return
     history.replaceState(null,'','/')
@@ -58,12 +59,15 @@ export default function Auth({theme}) {
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Подождите…' : register ? 'Создать аккаунт и войти' : 'Войти'}</button>
     </form>}
-    {!challenge&&<div className="providers">{['Google','Apple'].map(label=>{
-      const provider=label.toLowerCase()
-      return <button key={label} type="button" disabled={busy||!options[provider]}
-        onClick={()=>location.assign('/api/signin/'+provider+'/start/')}>
-        {label}{!options[provider]?' · недоступно':''}</button>
-    })}</div>}
+    {!challenge&&<div className="providers">
+      <div className="orLine"><span>или</span></div>
+      {options===null
+        ? <span className="googleLoading" role="status"><i className="spinner"/>Загружаем способы входа…</span>
+        : <GoogleButton clientId={options.google_client_id||''} disabled={busy} onBusy={lock} onError={warn}/>}
+      <button type="button" disabled={busy||!options?.apple}
+        onClick={()=>location.assign('/api/signin/apple/start/')}>
+        Apple{!options?.apple?' · недоступно':''}</button>
+    </div>}
     {!challenge&&<button className="text" disabled={busy} onClick={()=>{toggle(!register);warn('')}}>{register ? 'Уже есть аккаунт? Войти':'Зарегистрироваться'}</button>}
     </section>
   </main>
