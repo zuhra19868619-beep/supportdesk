@@ -1,6 +1,7 @@
 .tk{--tk-bg:#fff;--tk-line:#e6e7ef;--tk-fg:#191d32;--tk-sub:#687085;--tk-accent:#6252df;display:grid;gap:14px;color:var(--tk-fg);background:#f6f7fb;border-radius:16px;padding:14px;font-size:14px;animation:tkIn .35s ease both}
 .tk *{box-sizing:border-box}
 .tk button,.tk input{font:inherit;color:var(--tk-fg);background:#fff;border:1px solid var(--tk-line);border-radius:10px;padding:7px 10px;margin:0}
+.tk input[type=checkbox]{color-scheme:light;width:16px;height:16px;padding:0;margin:0 8px 0 0;vertical-align:middle;accent-color:#6d5dfc}
 .tk button{cursor:pointer;transition:background .2s,transform .15s,border-color .2s}
 .tk button:hover:not(:disabled){border-color:var(--tk-accent);transform:translateY(-1px)}
 .tk button:disabled{opacity:.6;cursor:default}
