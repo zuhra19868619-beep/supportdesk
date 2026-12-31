@@ -122,6 +122,15 @@ class Control(APIView):
 
         if view=="audit":
             return Response(list(DeskEvent.objects.order_by("-pk").values("actor__username","kind","detail","ticket_id","created")[:100]))
+        if view=="tokens":
+            from .usage import build,period
+            env=serializers.ChoiceField(choices=["production","test"]).run_validation(request.query_params.get("env","production"))
+            first=serializers.DateField(required=False).run_validation(request.query_params.get("from")) if request.query_params.get("from") else None
+            last=serializers.DateField(required=False).run_validation(request.query_params.get("to")) if request.query_params.get("to") else None
+            if bool(first)!=bool(last) or (first and (last<first or (last-first).days>365)):
+                raise serializers.ValidationError("Укажите период: не более 366 дней")
+            start,end=period(first,last,days)
+            return Response(build(start,end,env))
         if view=="usage":
             rows=ModelCall.objects.filter(created__gte=timezone.now()-timedelta(days=days)).values("feature").annotate(
                 total=Count("pk"),errors=Count("pk",filter=Q(ok=False)),tokens=Sum("tokens"),

@@ -127,6 +127,19 @@ class ModelCall(models.Model):
     tokens = models.PositiveIntegerField(null=True)
     cached = models.BooleanField(default=False)
     ok = models.BooleanField()
+    # Usage ledger fields (no prompts, answers or secrets are ever stored here).
+    provider = models.CharField(max_length=40, blank=True, default="")
+    model = models.CharField(max_length=120, blank=True, default="")
+    request_id = models.CharField(max_length=80, blank=True, default="")
+    input_tokens = models.PositiveIntegerField(null=True, blank=True)
+    output_tokens = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=12, default="ok")  # ok | error | limit | cached
+    http_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    environment = models.CharField(max_length=12, default="production", db_index=True)  # production | test
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["provider", "request_id"], condition=~models.Q(request_id=""),
+                                               name="unique_provider_request")]
 
 
 class ReportThread(models.Model):

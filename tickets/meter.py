@@ -1,15 +1,77 @@
+import contextlib
+import contextvars
 import hashlib
 import json
+import re
 import threading
 import time
 import requests
 from django.core.cache import cache
-from django.db import DatabaseError
+from django.db import DatabaseError, IntegrityError, transaction
 from .models import ModelCall, Policy
 
 FEATURES=("tone","analyst","quality","brief","solution","voice","translate","rewrite","article","template","note","task","example","sample")
 slots=threading.BoundedSemaphore(4)
 background=threading.BoundedSemaphore(2)
+
+# production | test. The AI Testing Lab wraps its calls in usage_scope("test") so they never mix with real spend.
+_scope=contextvars.ContextVar("usage_scope",default="production")
+
+
+@contextlib.contextmanager
+def usage_scope(name):
+    token=_scope.set(name)
+    try:
+        yield
+    finally:
+        _scope.reset(token)
+
+
+OPERATIONS={"answer":"Автоответ","quality":"Контроль качества","tone":"Контроль качества","analyst":"Аналитика",
+            "voice":"Расшифровка голоса"}
+
+
+def operation(feature,environment="production"):
+    if environment=="test":
+        return "Тестовая песочница"
+    return OPERATIONS.get(feature,"AI Copilot")
+
+
+def describe(url):
+    """Provider and model name derived from the request URL only (never from credentials)."""
+    if "api.cloudflare.com" in url:
+        found=re.search(r"/ai/run/(@[\w.-]+/[\w.-]+/[\w.:-]+|@[\w.-]+/[\w.:-]+)",url)
+        return "cloudflare-workers-ai",found.group(1) if found else ""
+    return "unknown",""
+
+
+def _count(value):
+    return value if isinstance(value,int) and not isinstance(value,bool) and value>=0 else None
+
+
+def read_usage(data):
+    """Return (input, output, total) exactly as the provider reported them; None when absent."""
+    payload=data.get("result") if isinstance(data,dict) else None
+    usage=(payload.get("usage") if isinstance(payload,dict) else None) or (data.get("usage") if isinstance(data,dict) else None)
+    if not isinstance(usage,dict):
+        return None,None,None
+    given=_count(usage.get("prompt_tokens",usage.get("input_tokens")))
+    made=_count(usage.get("completion_tokens",usage.get("output_tokens")))
+    total=_count(usage.get("total_tokens"))
+    if total is None and given is not None and made is not None:
+        total=given+made
+    return given,made,total
+
+
+def record(**fields):
+    """Write one ledger row. A repeated provider request id is ignored, so a replay is never counted twice."""
+    try:
+        with transaction.atomic():
+            ModelCall.objects.create(**fields)
+    except IntegrityError:
+        pass
+    except DatabaseError:
+        pass
 
 
 def invoke(feature,url,**options):
@@ -22,7 +84,9 @@ def invoke(feature,url,**options):
     start=time.monotonic()
     low=feature!="answer"
     ok=hit=acquired=secondary=False
-    tokens=None
+    tokens=given=made=None
+    status,code,request_id="error",None,""
+    provider,model=describe(url)
     try:
         key=None
         if feature in ("brief","translate","analyst"):
@@ -30,6 +94,7 @@ def invoke(feature,url,**options):
             previous=cache.get(key)
             if previous is not None:
                 ok=hit=True
+                status="cached"
                 return previous
         if low:
             secondary=background.acquire(False)
@@ -38,15 +103,19 @@ def invoke(feature,url,**options):
         acquired=slots.acquire(timeout=1 if not low else 0)
         if not acquired:
             raise requests.RequestException("Busy")
-        result=requests.post(url,**options)
-        result.raise_for_status()
+        try:
+            result=requests.post(url,**options)
+            code=result.status_code
+            request_id=(result.headers.get("cf-ray") or "")[:80]
+            result.raise_for_status()
+        except requests.HTTPError as error:
+            status="limit" if code==429 else "error"
+            raise error
         data=result.json()
         payload=data.get("result") or {}
-        if isinstance(payload,dict):
-            usage=payload.get("usage") or data.get("usage") or {}
-            if isinstance(usage,dict) and isinstance(usage.get("total_tokens"),int):
-                tokens=usage["total_tokens"]
+        given,made,tokens=read_usage(data)
         ok=bool(payload) and data.get("success",True)
+        status="ok" if ok else "error"
         if key and ok:
             clean=requests.Response()
             clean.status_code=200
@@ -59,7 +128,7 @@ def invoke(feature,url,**options):
             slots.release()
         if secondary:
             background.release()
-        try:
-            ModelCall.objects.create(feature=feature,elapsed=int((time.monotonic()-start)*1000),ok=ok,cached=hit,tokens=tokens)
-        except DatabaseError:
-            pass
+        environment=_scope.get()
+        record(feature=feature,elapsed=int((time.monotonic()-start)*1000),ok=ok,cached=hit,tokens=tokens,
+               provider=provider if not hit else "",model=model if not hit else "",request_id="" if hit else request_id,
+               input_tokens=given,output_tokens=made,status=status,http_status=code,environment=environment)
