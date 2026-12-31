@@ -70,3 +70,17 @@
 .tk-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px!important}
 .tk-chips span{font-size:12px;background:#f1f2f9;color:var(--tk-sub);border-radius:99px;padding:2px 8px}.tk-chips .src{background:#ebe9fe;color:#4a3fb4}
 .tk select{font:inherit;color:var(--tk-fg);background:#fff;border:1px solid var(--tk-line);border-radius:10px;padding:7px 10px;margin:0}
+
+.tk-insight{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--tk-line);flex-wrap:wrap}
+.tk-insight small{color:var(--tk-sub)}
+.tk textarea{font:inherit;color:var(--tk-fg);background:#fff;border:1px solid var(--tk-line);border-radius:10px;padding:8px;width:100%;margin:4px 0}
+.tk form{display:grid;gap:6px}
+.tk-pill.ok{background:#e6f6ee;color:#17724a}
+.tk ul{margin:0;padding-left:18px;color:var(--tk-sub)}
+
+.tk button,.tk form button{color:var(--tk-fg);background:#fff}
+.tk .tk-seg button.on{background:var(--tk-accent);color:#fff}
+.tk-insight button{padding:5px 8px}
+
+.tk form label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tk form .tk-chips label{background:#f1f2f9;border-radius:99px;padding:3px 10px}

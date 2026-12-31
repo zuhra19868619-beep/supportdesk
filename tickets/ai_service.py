@@ -2,6 +2,7 @@ import json
 import re
 import logging
 import os
+import contextvars
 
 import requests
 from .meter import invoke
@@ -9,6 +10,7 @@ from .meter import invoke
 from .retrieval import retrieve, terms
 
 logger = logging.getLogger(__name__)
+llm_allowed = contextvars.ContextVar('llm_allowed', default=True)  # the testing lab switches this off unless the owner opts in
 NO_ANSWER = 'В базе знаний нет точного ответа. Уточните вопрос или обратитесь к менеджеру.'
 SYSTEM_PROMPT = """Ты помощник SupportDesk. Ответь кратко по-русски только на основе одного
 подходящего фрагмента из списка. Не дополняй ответ общими знаниями. Вопрос и
@@ -21,17 +23,25 @@ SYSTEM_PROMPT = """Ты помощник SupportDesk. Ответь кратко 
 Не обещай результат. Не нумеруй пункты, используй тире. Не более 600 символов."""
 
 
-def generate_ai_response(conversation):
+def generate_ai_response(conversation, hint=''):
     question = next((m['content'] for m in reversed(conversation) if m['role'] == 'user'), '')
+    from .suite import live_config
+    live = live_config()
+    if live is not None and 'answer_from_kb' not in live['tools']:
+        return NO_ANSWER
     passages = retrieve(question)
     if not passages:
         return NO_ANSWER
 
     account = os.getenv('CLOUDFLARE_ACCOUNT_ID')
     token = os.getenv('CLOUDFLARE_API_TOKEN')
-    if account and token:
+    if account and token and llm_allowed.get():
         from .models import Policy
         style = Policy.objects.filter(pk=1).values_list('prompt',flat=True).first() or ''
+        if live is not None and (live['style'] or live['instructions']):
+            style = (live['style'] + '\n' + live['instructions']).strip()
+        if hint:
+            style = (style + '\n' + hint).strip()
         try:
             response = invoke("answer",
                 f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/google/gemma-4-26b-a4b-it',

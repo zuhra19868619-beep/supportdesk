@@ -80,6 +80,14 @@ def finish_reply(ticket_id, question_id, result):
     question = ticket.comments.order_by('-pk').first()
     if not question or question.pk != question_id or question.author_id != ticket.author_id:
         return
+    blocked = []
+    if result and result.strip() and result.strip() != NO_ANSWER:
+        from .suite import check_reply, source_of, live_config
+        config = live_config()
+        if config is None or config['self_check']:
+            blocked = check_reply(result, source_of(result))
+            if blocked:
+                result = NO_ANSWER
     if not result or not result.strip() or result.strip() == NO_ANSWER:
         ticket.ai_enabled = False
         ticket.status = 'new'
@@ -96,7 +104,11 @@ def finish_reply(ticket_id, question_id, result):
     ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
     from .agent_log import describe_reply, log
     kind, outcome, summary, sources = describe_reply(result, handed_off)
-    log("auto-reply", kind, outcome, summary, ticket=ticket, sources=sources)
+    if blocked:
+        kind, outcome, summary = "answer", "blocked", "Ответ не отправлен: " + "; ".join(blocked) + ". Обращение передано менеджеру."
+    from .models import DigitalAgent
+    name = DigitalAgent.objects.filter(is_live=True).values_list('name', flat=True).first()
+    log(name or "auto-reply", kind, outcome, summary, ticket=ticket, sources=sources)
 
 
 CLARIFY = 'Подскажите, пожалуйста, '
@@ -110,7 +122,11 @@ def dialogue(ticket_id, question_id, text):
     prior=list(Comment.objects.filter(ticket_id=ticket_id,pk__lt=question_id).order_by('-pk').values_list('is_ai','text')[:2])
     clarifying=bool(prior and prior[0][0] and prior[0][1].startswith(CLARIFY))
     query=prior[1][1][:500]+' — '+text if clarifying and len(prior)>1 else text
-    answer=generate_ai_response([{'role':'user','content':query}])
+    from .suite import hint, live_config
+    config = live_config()
+    who = Ticket.objects.filter(pk=ticket_id).select_related('author').first()
+    note = hint(who.author) if who and (config is None or config['memory']) else ''
+    answer=generate_ai_response([{'role':'user','content':query}], **({'hint':note} if note else {}))
     if clarifying or (answer and answer.strip() not in ('',NO_ANSWER)):
         return answer
     for pattern, detail in [

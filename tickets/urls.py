@@ -31,3 +31,6 @@ urlpatterns += [path('team/settings/',TeamSettings.as_view()),path('claim/<int:p
 
 from .control import Control
 urlpatterns.append(path("control/",Control.as_view()))
+
+from .suite_api import Suite
+urlpatterns.append(path("suite/",Suite.as_view()))

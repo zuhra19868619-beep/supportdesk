@@ -227,3 +227,64 @@ class AgentAction(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Agent audit log is append-only")
+
+
+class CustomerProfile(models.Model):
+    """Minimal per-customer memory. Every value says whether it is confirmed by records/staff or only inferred."""
+    user = models.OneToOneField("users.User", on_delete=models.CASCADE, related_name="ai_profile")
+    language = models.CharField(max_length=8, blank=True, default="")      # ru | uz | en
+    language_status = models.CharField(max_length=10, blank=True, default="")  # confirmed | inferred
+    brevity = models.CharField(max_length=8, blank=True, default="")       # short | detailed
+    brevity_status = models.CharField(max_length=10, blank=True, default="")
+    updated = models.DateTimeField(null=True, blank=True)
+    corrected_by = models.ForeignKey("users.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+
+class ProfileFact(models.Model):
+    profile = models.ForeignKey(CustomerProfile, on_delete=models.CASCADE, related_name="facts")
+    kind = models.CharField(max_length=16)   # repeat | open | solution
+    text = models.CharField(max_length=200)
+    status = models.CharField(max_length=10, default="confirmed")  # confirmed | inferred
+    ticket = models.ForeignKey(Ticket, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    seen = models.DateTimeField()
+    hidden = models.BooleanField(default=False)  # removed by staff; never rebuilt
+    key = models.CharField(max_length=80)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["profile", "kind", "key"], name="unique_profile_fact")]
+
+
+class ApprovedExample(models.Model):
+    """A staff-approved correction that passed the programmatic checks. Stored for review; never used for automatic training."""
+    created = models.DateTimeField(auto_now_add=True)
+    question = models.CharField(max_length=500)
+    answer = models.CharField(max_length=700)
+    article = models.ForeignKey(Article, on_delete=models.CASCADE, related_name="+")
+    approved_by = models.ForeignKey("users.User", null=True, on_delete=models.SET_NULL, related_name="+")
+
+
+class DigitalAgent(models.Model):
+    name = models.CharField(max_length=60, unique=True)
+    specialization = models.CharField(max_length=80, blank=True)
+    active_version = models.ForeignKey("AgentVersion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    is_live = models.BooleanField(default=False)  # only one agent may drive production replies
+    created = models.DateTimeField(auto_now_add=True)
+
+
+class AgentVersion(models.Model):
+    agent = models.ForeignKey(DigitalAgent, on_delete=models.CASCADE, related_name="versions")
+    number = models.PositiveIntegerField()
+    config = models.JSONField(default=dict)
+    created = models.DateTimeField(auto_now_add=True)
+    author = models.ForeignKey("users.User", null=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["agent", "number"], name="unique_agent_version")]
+
+
+class LabRun(models.Model):
+    created = models.DateTimeField(auto_now_add=True)
+    actor = models.ForeignKey("users.User", null=True, on_delete=models.SET_NULL, related_name="+")
+    label = models.CharField(max_length=80)
+    config = models.JSONField(default=dict)
+    report = models.JSONField(default=dict)
