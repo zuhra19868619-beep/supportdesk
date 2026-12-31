@@ -23,8 +23,9 @@ import {Tone,Badge} from "./Advice"
 import {warning,draftTone} from "./warning"
 import Control from "./Control"
 import Tokens from "./Tokens"
+import AgentLog from "./AgentLog"
 import Demo from "./Demo"
-const pages={workforce:"Смены и распределение",grants:"Права аналитика",reviews:"Проверки диалогов",demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",usage:"Использование ИИ",tokens:"Расход токенов",audit:"Журнал действий"}
+const pages={workforce:"Смены и распределение",grants:"Права аналитика",reviews:"Проверки диалогов",demo:"Демо-режим",rules:"Автоматизации",quality:"Контроль качества",versions:"Версии и черновики",incidents:"Инциденты",monitor:"Мониторинг",usage:"Использование ИИ",tokens:"Расход токенов",agentlog:"Журнал ИИ-агента",audit:"Журнал действий"}
 const sections={...pages,securityJournal:'Журнал безопасности',staffSecurity:'Почта сотрудников',aiSettings:'Настройки ИИ',create:'Создать менеджера',team:'Команда',categories:'Категории',templates:'Шаблоны ответов',reports:'ИИ-помощник менеджера',stats:'Аналитика',tasks:'Задачи',filter:'Фильтры',assign:'Передать обращение',task:'Создать задачу',tag:'Добавить тег',profile:'Профиль',more:'Действия'}
 const initial={mine:0,unread:0,status:'',category:'',agent:'',q:'',old:0,page:1}
 const day=v=>new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'})
@@ -469,7 +470,8 @@ export default function Manager({me}){
         <div className="mx-line"><h2>{sections[panel]}</h2><Button icon={X} label="Закрыть окно" onClick={()=>modal()}/></div>
         {lead&&panel==="demo"&&<Demo/>}
         {lead&&panel==="tokens"&&<Tokens/>}
-        {lead&&panel!=="demo"&&panel!=="tokens"&&Object.hasOwn(pages,panel)&&<Control key={panel} view={panel} jump={key=>{modal();select(key);screen("chat")}}/>}
+        {lead&&panel==="agentlog"&&<AgentLog/>}
+        {lead&&panel!=="demo"&&panel!=="tokens"&&panel!=="agentlog"&&Object.hasOwn(pages,panel)&&<Control key={panel} view={panel} jump={key=>{modal();select(key);screen("chat")}}/>}
         {panel==='aiSettings'&&lead&&overview&&<form onSubmit={e=>{
           e.preventDefault()
           const prompt=e.currentTarget.elements.stylePrompt.value

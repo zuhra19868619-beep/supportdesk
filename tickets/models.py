@@ -194,3 +194,36 @@ class DraftSchedule(models.Model):
     enabled = models.BooleanField(default=False)
     due = models.DateTimeField(null=True)
     status = models.CharField(max_length=120, default="Выключено")
+
+
+class AppendOnlyQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise PermissionError("Agent audit log is append-only")
+
+    def delete(self):
+        raise PermissionError("Agent audit log is append-only")
+
+    def bulk_update(self, *args, **kwargs):
+        raise PermissionError("Agent audit log is append-only")
+
+
+class AgentAction(models.Model):
+    """What an AI agent actually did. Stores a short verifiable explanation and sources, never hidden reasoning or secrets."""
+    created = models.DateTimeField(auto_now_add=True, db_index=True)
+    agent = models.CharField(max_length=40, db_index=True, default="auto-reply")
+    ticket = models.ForeignKey(Ticket, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    customer = models.ForeignKey("users.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    kind = models.CharField(max_length=24, db_index=True)       # answer | clarify | greeting | thanks | handoff | draft | ...
+    outcome = models.CharField(max_length=12, db_index=True)    # ok | handoff | blocked | error
+    summary = models.CharField(max_length=300)
+    sources = models.JSONField(default=list, blank=True)       # [{"id": 3, "title": "..."}]
+
+    objects = AppendOnlyQuerySet.as_manager()
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise PermissionError("Agent audit log is append-only")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Agent audit log is append-only")

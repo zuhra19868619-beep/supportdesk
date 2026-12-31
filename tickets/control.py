@@ -120,6 +120,31 @@ class Control(APIView):
             items=Incident.objects.annotate(users=Count("cases__author",distinct=True),tickets=Count("cases"),first=Min("cases__created_at"),last=Max("cases__created_at")).order_by("-active","-opened")
             return Response(dict(threshold=config.threshold,states=STATES,rows=list(items.values("pk","topic","users","tickets","severity","state","first","last")[:50])))
 
+        if view=="agent_log":
+            from .models import AgentAction
+            q=request.query_params
+            rows=AgentAction.objects.select_related("customer","ticket").order_by("-pk")
+            if q.get("from"):
+                rows=rows.filter(created__date__gte=serializers.DateField().run_validation(q["from"]))
+            if q.get("to"):
+                rows=rows.filter(created__date__lte=serializers.DateField().run_validation(q["to"]))
+            if q.get("customer"):
+                rows=rows.filter(customer__username__icontains=serializers.CharField(max_length=80).run_validation(q["customer"]))
+            if q.get("agent"):
+                rows=rows.filter(agent=serializers.CharField(max_length=40).run_validation(q["agent"]))
+            if q.get("kind"):
+                rows=rows.filter(kind=serializers.CharField(max_length=24).run_validation(q["kind"]))
+            if q.get("outcome"):
+                rows=rows.filter(outcome=serializers.ChoiceField(choices=["ok","handoff","blocked","error"]).run_validation(q["outcome"]))
+            if q.get("before"):
+                rows=rows.filter(pk__lt=serializers.IntegerField(min_value=1).run_validation(q["before"]))
+            page=list(rows[:51])
+            more=len(page)>50
+            items=[dict(id=r.pk,created=r.created,agent=r.agent,ticket=r.ticket_id,customer=r.customer.username if r.customer else None,
+                        kind=r.kind,outcome=r.outcome,summary=r.summary,sources=r.sources) for r in page[:50]]
+            return Response(dict(items=items,next=items[-1]["id"] if more else None,
+                agents=list(AgentAction.objects.order_by("agent").values_list("agent",flat=True).distinct()),
+                kinds=list(AgentAction.objects.order_by("kind").values_list("kind",flat=True).distinct())))
         if view=="audit":
             return Response(list(DeskEvent.objects.order_by("-pk").values("actor__username","kind","detail","ticket_id","created")[:100]))
         if view=="tokens":

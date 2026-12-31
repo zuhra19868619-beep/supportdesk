@@ -89,8 +89,14 @@ def finish_reply(ticket_id, question_id, result):
             'ИИ не нашёл ответ · Обращение #' + str(ticket.pk) + ': ' + question.text
         )[:2000])
         result = HANDOFF
+        handed_off = True
+    else:
+        handed_off = False
     ticket.comments.create(text=result, is_ai=True)
     ticket.save(update_fields=['updated_at', 'ai_enabled', 'status'])
+    from .agent_log import describe_reply, log
+    kind, outcome, summary, sources = describe_reply(result, handed_off)
+    log("auto-reply", kind, outcome, summary, ticket=ticket, sources=sources)
 
 
 CLARIFY = 'Подскажите, пожалуйста, '
