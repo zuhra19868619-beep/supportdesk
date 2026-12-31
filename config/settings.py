@@ -2,6 +2,7 @@
 from pathlib import Path
 from datetime import timedelta
 import os
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 import dj_database_url
 
@@ -18,7 +19,9 @@ if not SECRET_KEY:
 
 
 DEBUG = False
-ALLOWED_HOSTS = ["supportdesk-9ndm.onrender.com"]
+ALLOWED_HOSTS = ["supportdesk-9ndm.onrender.com"] + [
+    h.strip() for h in os.getenv("DJANGO_EXTRA_ALLOWED_HOSTS", "").split(",") if h.strip()
+]  # local testing only, e.g. "localhost"
 
 
 INSTALLED_APPS = [
@@ -67,10 +70,13 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
+_db_url = os.getenv("DATABASE_URL", "")
+# SSL stays mandatory for every remote database; only loopback hosts (local dev/tests) may skip it.
+_db_local = urlparse(_db_url).hostname in ("localhost", "127.0.0.1", "::1")
 DATABASES = {
     "default": dj_database_url.config(
         conn_max_age=600,
-        ssl_require=True,
+        ssl_require=not _db_local,
     )
 }
 

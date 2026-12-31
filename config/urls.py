@@ -7,6 +7,7 @@ from django.http import FileResponse, Http404
 from django.views.decorators.cache import never_cache
 from django.urls import path, include
 
+from . import legal
 from users.token_serializers import CustomTokenObtainPairView, StaffAwareRefreshView
 
 
@@ -25,6 +26,8 @@ def frontend(request):
 
 urlpatterns = [
     path("", frontend, name="home"),
+    path("privacy/", legal.privacy, name="privacy"),
+    path("terms/", legal.terms, name="terms"),
 
     path("api/", include("tickets.urls")),
     path("api/", include("users.urls")),
