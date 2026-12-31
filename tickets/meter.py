@@ -1,4 +1,5 @@
 import contextlib
+import logging
 import contextvars
 import hashlib
 import json
@@ -11,6 +12,7 @@ from django.db import DatabaseError, IntegrityError, transaction
 from .models import ModelCall, Policy
 
 FEATURES=("tone","analyst","quality","brief","solution","voice","translate","rewrite","article","template","note","task","example","sample")
+logger=logging.getLogger(__name__)
 slots=threading.BoundedSemaphore(4)
 background=threading.BoundedSemaphore(2)
 
@@ -70,8 +72,8 @@ def record(**fields):
             ModelCall.objects.create(**fields)
     except IntegrityError:
         pass
-    except DatabaseError:
-        pass
+    except Exception:  # the ledger must never break a customer-facing call
+        logger.warning("Could not write usage ledger row")
 
 
 def invoke(feature,url,**options):
@@ -105,8 +107,9 @@ def invoke(feature,url,**options):
             raise requests.RequestException("Busy")
         try:
             result=requests.post(url,**options)
-            code=result.status_code
-            request_id=(result.headers.get("cf-ray") or "")[:80]
+            code=result.status_code if isinstance(result.status_code,int) else None
+            ray=result.headers.get("cf-ray") if hasattr(result.headers,"get") else None
+            request_id=ray[:80] if isinstance(ray,str) else ""
             result.raise_for_status()
         except requests.HTTPError as error:
             status="limit" if code==429 else "error"
