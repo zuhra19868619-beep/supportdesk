@@ -4,7 +4,7 @@ import {api} from "./api"
 import "./tokens.css"
 
 const OUTCOME={ok:["Выполнено",CheckCircle2],handoff:["Передано человеку",Hand],blocked:["Заблокировано",CircleSlash],error:["Ошибка",AlertTriangle]}
-const KIND={answer:"Ответ",clarify:"Уточнение",greeting:"Приветствие",thanks:"Благодарность",handoff:"Передача менеджеру",draft:"Черновик"}
+const KIND={answer:"Ответ",clarify:"Уточнение",greeting:"Приветствие",thanks:"Благодарность",handoff:"Передача менеджеру",draft:"Черновик",analysis:"Анализ (чтение)",send:"Отправка по подтверждению"}
 const when=v=>new Date(v).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"})
 
 export default function AgentLog(){

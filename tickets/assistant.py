@@ -280,7 +280,8 @@ def chat_command(user, question, current_ticket=None):
                 return dict(answer="Сначала откройте доступное обращение по имени клиента или номеру.")
             return dict(answer="Открываю: "+SECTION_NAMES[place][0]+".",effect=dict(type="open_section",section=place))
     if not (match:=NAV.fullmatch(plain)):
-        if SECTION.fullmatch(plain):
+        from .analyst import wants_analysis
+        if SECTION.fullmatch(plain) and not wants_analysis(plain):
             return dict(answer="Не распознал раздел или действие. Напишите «Что умеешь?», чтобы увидеть команды для вашей роли.")
         return None
     name=" ".join(match[1].split())

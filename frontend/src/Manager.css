@@ -453,3 +453,7 @@
 .mx .staffSecurity{display:grid;gap:10px}
 .mx .securityRow{display:grid;gap:6px;padding:12px;background:#30365f;border-radius:12px}
 .mx .securityRow small{color:#dad9f5}
+
+.assistantChat .copilotReply,.assistantDock .copilotReply{white-space:pre-wrap;overflow-wrap:anywhere}
+.assistantSources{display:grid;gap:4px;margin:4px 0 0 2px}
+.assistantSources small{opacity:.75;font-size:11px;overflow-wrap:anywhere}

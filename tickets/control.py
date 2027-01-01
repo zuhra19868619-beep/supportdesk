@@ -183,7 +183,8 @@ class Control(APIView):
                 pk=serializers.IntegerField(min_value=1).run_validation(request.data["id"])
                 get_object_or_404(ReportThread,owner=request.user,pk=pk)
             from .assistant import quick_request
-            if not quick_request(question):
+            from .analyst import wants_analysis
+            if not quick_request(question) and not wants_analysis(question):
                 intent=interpret(question)
             self.check_permissions(request)
         return self.update_control(request,intent)
@@ -211,6 +212,9 @@ class Control(APIView):
                 from .assistant import chat_command, FOLLOWUP, PERIOD
                 current=serializers.IntegerField(min_value=1,max_value=10**17-1,allow_null=True).run_validation(d.get("ticket"))
                 reply=chat_command(request.user,q,current)
+                if reply is None:
+                    from .analyst import analyze
+                    reply=analyze(request.user,q,current)
                 if reply is not None:
                     effect=reply.pop("effect",None)
                     row.entries=(row.entries+[dict(question=q,**reply)])[-100:]

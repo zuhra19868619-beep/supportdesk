@@ -101,6 +101,10 @@ export default function AssistantChat({back,onOpen,onRefresh,onNavigate,currentT
       {!chat&&!error&&<p>Загружаю переписку…</p>}
       {chat&&!chat.entries.length&&!pending&&<div className="assistantHello"><h2>Что хотите узнать?</h2><p>Спросите об обращениях, клиентах или работе команды.</p></div>}
       {chat?.entries.map((x,i)=><div className="assistantTurn" key={i}><p className="assistantMe">{x.question}</p><p className="copilotReply">{x.answer}</p>
+        {x.sources?.length>0&&<div className="assistantSources" aria-label="Источники ответа">
+          {x.sources.filter(t=>t.type==="ticket").map(t=><button className="assistantTarget" key={"t"+t.id} type="button" onClick={()=>onOpen(t.id)}>Открыть обращение {t.label||"#"+t.id}</button>)}
+          {x.sources.some(t=>t.type==="message")&&<small>Сообщения-источники: №{x.sources.filter(t=>t.type==="message").map(t=>t.id).join(", №")}</small>}
+        </div>}
         {i===chat.entries.length-1&&x.targets?.map(t=><button className="assistantTarget" key={t.id} onClick={()=>onOpen(t.id)}>{t.label}</button>)}
       </div>)}
       {pending&&<div className="assistantTurn"><p className="assistantMe">{pending}</p><p className="copilotReply copilotTyping" role="status">Обдумываю ответ <i/><i/><i/></p></div>}
