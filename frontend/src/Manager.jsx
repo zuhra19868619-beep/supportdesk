@@ -394,7 +394,7 @@ export default function Manager({me}){
                 {(!i||day(rows[i-1].at)!==day(m.at))&&<center><span>{day(m.at)}</span></center>}
                 {m.role==='system'?<center>{m.text}</center>:<div className={'mx-msg '+m.role}>
                   {m.role==='user'&&<Avatar name={chat.owner}/>}
-                  <div>{m.role==='ai'&&<b>ИИ-помощник</b>}{m.role==='manager'&&m.sender!==me.username&&<b>{m.sender}</b>}
+                  <div className="msgBody">{m.role==='ai'&&<b>ИИ-помощник</b>}{m.role==='manager'&&m.sender!==me.username&&<b>{m.sender}</b>}
                   {(!m.voice||m.text!=="Голосовое сообщение")&&<span>{m.text}</span>}
                   {m.voice&&<VoicePlayer id={id} m={m} warn={warn} at={time(m.at)} mine={m.role==="manager"}/>}
                   {m.file&&!m.voice&&<button onClick={()=>download(id,m.id).catch(e=>warn(e.message))}><Paperclip/>{m.file}</button>}
@@ -422,9 +422,9 @@ export default function Manager({me}){
               <textarea rows={1} placeholder="Введите сообщение…" aria-label="Сообщение" maxLength={3000} readOnly={busy} value={draft}
                 onChange={e=>write({...drafts,[id]:e.target.value})}
                 onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();e.currentTarget.form.requestSubmit()}}} ref={input}/>
-              <Recorder key={id} id={id} warn={warn} disabled={busy} done={()=>{stick.current=true;reload()}}/>
               <Button icon={Smile} label="Эмодзи" onClick={()=>showEmoji(!emoji)}/>
-              <button className="mx-send" disabled={busy||(!draft.trim()&&!upload)} aria-label="Отправить"><Send/></button>
+              {draft.trim()||upload?<button className="mx-send" disabled={busy||(!draft.trim()&&!upload)} aria-label="Отправить"><Send/></button>
+                :<Recorder key={id} id={id} warn={warn} disabled={busy} done={()=>{stick.current=true;reload()}}/>}
             </form>}
           </>}
         </section>

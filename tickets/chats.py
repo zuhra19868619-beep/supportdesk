@@ -35,6 +35,7 @@ class MessageLimit(UserRateThrottle):
 class NewMessage(serializers.Serializer):
     text = serializers.CharField(max_length=3000)
     direct = serializers.BooleanField(default=False)
+    key = serializers.RegexField(r'^[A-Za-z0-9_-]{8,40}$', required=False, allow_blank=True, default='')
 
 
 def label(user):
@@ -49,7 +50,7 @@ def summary(ticket):
                 waiting=getattr(ticket, 'waiting', False))
 
 
-def message(item, staff=False):
+def message(item, staff=False, uid=None):
     role = ('ai' if item.is_ai else 'system' if item.author_id is None
             else 'manager' if item.author.role == 'manager' else 'user')
     filename = getattr(item, 'filename', None)
@@ -57,7 +58,7 @@ def message(item, staff=False):
     internal=dict(tone=item.tone if item.tone is not None else quick(item.text),toneAI=item.tone_ai) if staff and role=="user" else {}
     if filename and filename.startswith("voice."):
         internal["voice"]=getattr(item,"voice_meta",None) or {}
-    return dict(**internal,id=item.pk, reactions=list(item.reactions.values()), role=role, text=item.text, at=item.created_at, file=filename,
+    return dict(**internal,id=item.pk, reactions=list(item.reactions.values()), mine=item.reactions.get(str(uid), '') if uid else '', role=role, text=item.text, at=item.created_at, file=filename,
                 read=bool(item.read_by_user_at if role == 'manager' else item.read_by_manager_at),
                 sender=item.author.username if staff and role=='manager' else None)
 
@@ -162,7 +163,21 @@ def schedule(item):
     finish_reply(item.ticket_id, item.pk, NO_ANSWER)
 
 
-def post(ticket, user, text, upload=None):
+def replay(ticket, user, key):
+    dup = ticket.comments.filter(author=user, client_key=key).first() if key else None
+    if not dup:
+        return None
+    file = Attachment.objects.filter(comment=dup).first()
+    if file:
+        dup.filename = file.filename
+        dup.voice_meta = file.voice_meta
+    return message(dup, user.role == 'manager', user.pk)
+
+
+def post(ticket, user, text, upload=None, key=''):
+    again = replay(ticket, user, key)
+    if again:
+        return again
     if user.role == 'manager':
         ticket.ai_enabled = False
         ticket.status = 'in_progress'
@@ -171,7 +186,7 @@ def post(ticket, user, text, upload=None):
             case.assignee = user
             case.save(update_fields=['assignee'])
     from .sentiment import quick, schedule_tone
-    item = ticket.comments.create(author=user,text=text,tone=quick(text) if user.role=="user" else None)
+    item = ticket.comments.create(author=user,text=text,client_key=key,tone=quick(text) if user.role=="user" else None)
     if isinstance(upload,dict) and upload.get('name') in ('voice.webm','voice.mp4','voice.ogg'):
         body=audio_bytes(upload.get('data'),upload['name'])
         meta=dict(
@@ -202,7 +217,7 @@ def post(ticket, user, text, upload=None):
         transaction.on_commit(lambda: schedule(item))
     if user.role=="user" and not handled and len(text)>=35:
         transaction.on_commit(lambda: schedule_tone(item))
-    return message(item,user.role=='manager')
+    return message(item,user.role=='manager',user.pk)
 
 
 from .extras import Extras, audio_bytes, queue_article
@@ -268,7 +283,7 @@ class ChatViewSet(Extras,viewsets.GenericViewSet):
         else:
             item.reactions[key]=emoji
         item.save(update_fields=['reactions'])
-        return Response({'reactions':list(item.reactions.values())})
+        return Response({'reactions':list(item.reactions.values()),'mine':item.reactions.get(key,'')})
 
     def retrieve(self, request, pk=None):
         ticket = self.get_object()
@@ -285,7 +300,7 @@ class ChatViewSet(Extras,viewsets.GenericViewSet):
                                    read_by_user_at__isnull=True).update(read_by_user_at=timezone.now())
         private = agent_details(ticket) if request.user.role == 'manager' else {}
         return Response(dict(**summary(ticket), **private, description=ticket.description,
-                             messages=[message(c,request.user.role=='manager') for c in reversed(batch[:60])], more=len(batch) > 60))
+                             messages=[message(c,request.user.role=='manager',request.user.pk) for c in reversed(batch[:60])], more=len(batch) > 60))
 
     @action(detail=True, methods=['get'])
     def download(self, request, pk=None):
@@ -303,11 +318,14 @@ class ChatViewSet(Extras,viewsets.GenericViewSet):
         user = request.user
         if user.role != 'user':
             raise PermissionDenied()
+        old = Comment.objects.filter(author=user, client_key=data['key'], ticket__author=user).select_related('ticket').first() if data['key'] else None
+        if old:
+            return Response(dict(**summary(old.ticket), messages=[replay(old.ticket, user, data['key'])], more=False), status=201)
         category = Category.objects.order_by('pk').first() or Category.objects.create(name='Поддержка')
         text = data['text']
         ticket = Ticket.objects.create(author=user, category=category, title=' '.join(text.split())[:90],
                                        description=text, ai_enabled=not data['direct'] and policy().enabled)
-        item = post(ticket, user, text, request.data.get('file'))
+        item = post(ticket, user, text, request.data.get('file'), data['key'])
         return Response(dict(**summary(ticket), messages=[item], more=False), status=201)
 
     @action(detail=True, methods=['post'])
@@ -323,7 +341,7 @@ class ChatViewSet(Extras,viewsets.GenericViewSet):
             raise ValidationError({'detail': 'Чат завершён. Начните новый чат.'})
         form = NewMessage(data=request.data)
         form.is_valid(raise_exception=True)
-        return Response(post(ticket, request.user, form.validated_data['text'], request.data.get('file')), status=201)
+        return Response(post(ticket, request.user, form.validated_data['text'], request.data.get('file'), form.validated_data['key']), status=201)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic

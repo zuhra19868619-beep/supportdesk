@@ -298,7 +298,7 @@ export default function App() {
                 {m.role==='system'?<div className="stamp">{m.text} · {time(m.at)}</div>:
                   <article className={mine?'mine':''}>
                     {!mine&&<i>{m.role==='ai'?<Bot/>:<Icon name={m.role==='manager'?'agent':'user'} size={17}/>}</i>}
-                    <div className="bubble">
+                    <div className="bubble msgBody">
                       {!mine&&<b>{m.role==='ai'?'ИИ-помощник':m.role==='manager'?'Менеджер':chat.owner}</b>}
                       {(!m.voice||m.text!=="Голосовое сообщение")&&<div>{m.text}</div>}
                       {m.voice&&<VoicePlayer id={id} m={m} warn={warn} at={time(m.at)} mine={m.role==="user"}/>}
@@ -317,14 +317,14 @@ export default function App() {
           {chat&&(closed||chat.rating_requested)&&<Rating chat={chat} refresh={refreshNow} warn={warn}/>}
           {closed ? <div className="end">{agentButton}{newButton}</div> :
           <form className="compose" onSubmit={send}>
-            <Recorder key={key} id={id} direct={direct} warn={warn} disabled={busy} done={result=>{
-              if(!id){remember(result.id);activate(result.id);show(result);paginate(1)}
-              stick.current=true;refreshNow()
-            }}/>
             <textarea ref={input} aria-label="Сообщение" maxLength={3000} rows={1} placeholder={manager?'Ответить клиенту…':human?'Напишите менеджеру…':'Напишите сообщение…'}
               value={text} readOnly={busy} onChange={e=>write({...drafts,[key]:e.target.value})}
               onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia('(pointer:fine)').matches){e.preventDefault();e.currentTarget.form.requestSubmit()}}}/>
-            <button className="send" aria-label="Отправить" disabled={busy||!text.trim()}>{busy?'…':<Icon name="up" size={23}/>}</button>
+            {text.trim()?<button className="send" aria-label="Отправить" disabled={busy||!text.trim()}>{busy?'…':<Icon name="up" size={23}/>}</button>
+              :<Recorder key={key} id={id} direct={direct} warn={warn} disabled={busy} done={result=>{
+                if(!id){remember(result.id);activate(result.id);show(result);paginate(1)}
+                stick.current=true;refreshNow()
+              }}/>}
           </form>}
           {!closed&&<small>{manager?(chat.ai?'Ваш ответ отключит ИИ в этом чате.':'Сообщение получит клиент.') : 'Не отправляйте пароли и коды подтверждения.'}</small>}
         </div>
