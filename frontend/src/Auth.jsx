@@ -3,8 +3,10 @@ import {save,post} from './api'
 import {Icon} from './Visual'
 import EmailChallenge from './EmailChallenge'
 import GoogleButton from './GoogleButton'
+import InteractiveParticleBackground from './InteractiveParticleBackground'
+import './neural.css'
 
-export default function Auth({theme}) {
+export default function Auth() {
   const [register,toggle] = useState(true)
   const [challenge,ask] = useState('')
   const [error,warn] = useState('')
@@ -40,6 +42,7 @@ export default function Auth({theme}) {
         ask(result)
       } else if (result.access && result.refresh) {
         save(result)
+        dispatchEvent(new Event('auth-success'))
         location.reload()
       } else throw Error('Не удалось войти')
     } catch(e) {
@@ -47,12 +50,13 @@ export default function Auth({theme}) {
     } finally { lock(false) }
   }
 
-  return <main className={'desk entry '+theme}>
+  return <main className="desk entry neural dark">
+    <InteractiveParticleBackground/>
     <section className="auth" aria-labelledby="entry-title">
       <div className="brand"><i><Icon name="chat" size={24}/></i>Support<span>Desk</span></div>
       <h1 id="entry-title">{challenge ? 'Подтверждение личности' : register ? 'Регистрация' : 'Вход в аккаунт'}</h1>
       {!challenge && <p className="intro">{register ? 'Создайте аккаунт, чтобы написать в поддержку и сохранить историю чатов.' : 'Введите логин или e-mail и пароль от своего аккаунта.'}</p>}
-    {challenge?<EmailChallenge initial={challenge} onSuccess={pair=>{save(pair);location.reload()}} onBack={()=>{ask("");warn("")}}/>:<form key={String(register)} onSubmit={submit}>
+    {challenge?<EmailChallenge initial={challenge} onSuccess={pair=>{save(pair);dispatchEvent(new Event('auth-success'));location.reload()}} onBack={()=>{ask("");warn("")}}/>:<form key={String(register)} onSubmit={submit}>
         <label>{register?'Имя пользователя':'Логин или e-mail'}<input name="username" maxLength={150} autoComplete="username" required/></label>
         {register && <label>Электронная почта<input name="email" type="email" maxLength={254} autoComplete="email" required/></label>}
         <label>Пароль<input name="password" type="password" placeholder={register ? 'Не менее 8 символов' : undefined} autoComplete={register ? 'new-password':'current-password'} minLength={register ? 8 : undefined} required/></label>
@@ -64,9 +68,6 @@ export default function Auth({theme}) {
       {options===null
         ? <span className="googleLoading" role="status"><i className="spinner"/>Загружаем способы входа…</span>
         : <GoogleButton clientId={options.google_client_id||''} disabled={busy} onBusy={lock} onError={warn}/>}
-      <button type="button" disabled={busy||!options?.apple}
-        onClick={()=>location.assign('/api/signin/apple/start/')}>
-        Apple{!options?.apple?' · недоступно':''}</button>
     </div>}
     {!challenge&&<button className="text" disabled={busy} onClick={()=>{toggle(!register);warn('')}}>{register ? 'Уже есть аккаунт? Войти':'Зарегистрироваться'}</button>}
     </section>

@@ -24,6 +24,11 @@ class LegalPagesTests(SimpleTestCase):
         for phrase in ("Память о клиенте", "Журнал действий ИИ", "Учёт расходов ИИ", "только язык и краткость", "вымышленные сценарии", "1 января 2027"):
             self.assertIn(phrase, text)
 
+    def test_privacy_describes_analyst_access_limits(self):
+        text = self.client.get("/privacy/").content.decode()
+        for phrase in ("ИИ-аналитик для сотрудников", "только читает", "не удаляет и не изменяет", "явному", "без паролей", "только свои"):
+            self.assertIn(phrase, text)
+
     def test_contact_comes_from_environment_and_is_escaped(self):
         with patch.dict("os.environ", {"LEGAL_CONTACT_EMAIL": 'help@example.org"><b>'}):
             text = self.client.get("/privacy/").content.decode()
